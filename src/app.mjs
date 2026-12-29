@@ -1,0 +1,723 @@
+import { parsePiece, EMPTY_FEN } from "chessops/fen";
+import { parseSquare } from "chessops/util";
+import {
+  fen,
+  readFen,
+  makeFen,
+  Study,
+  status,
+  validate,
+  destinations,
+  makeSquare,
+  INITIAL_FEN,
+} from "./game.mjs";
+import { piece, mark } from "./pieces.mjs";
+import {
+  $,
+  el,
+  btn,
+  icon,
+  prefs,
+  settings,
+  colors,
+  init,
+  dialog,
+  ask,
+  toast,
+  clickSound,
+} from "./ui.mjs";
+import { drawScores } from "./scores.mjs";
+import example from "../examples/意大利开局.pgn";
+
+init();
+$("logo").innerHTML = mark;
+colors();
+let study = new Study(),
+  flipped = false,
+  selected = null,
+  draft = null,
+  tool = "move",
+  edited = false,
+  drag = null;
+const board = $("board"),
+  roles = ["king", "queen", "rook", "bishop", "knight", "pawn"];
+const square = (i) => (flipped ? 63 - i : i);
+const cell = (i) => board.children[square(i) ^ 56];
+const current = () => (draft ? makeFen(draft) : fen(study.at.pos));
+const home = ["K", "Q", "k", "q"],
+  rooks = [7, 0, 63, 56];
+function showPlayers() {
+  const st = status(study.at);
+  for (const side of ["north", "south"]) {
+    const player = $(side),
+      white = (side === "south") !== flipped,
+      color = white ? "white" : "black";
+    const name = study.headers.get(white ? "White" : "Black");
+    player.innerHTML =
+      '<span class="side ' +
+      (white ? "" : "dark") +
+      '">' +
+      icon("ChessKing") +
+      "</span>";
+    player.append(
+      el(
+        "span",
+        "",
+        !draft && name && name !== "?"
+          ? name.slice(0, 18)
+          : white
+            ? "白方"
+            : "黑方",
+      ),
+    );
+    if (draft) {
+      if (side === "north")
+        player.append(
+          el(
+            "span",
+            "pill warn",
+            validate(draft).pos ? "摆棋模式" : "自由教学 · 非标准局面",
+          ),
+        );
+      else player.append(el("span", "pill", "演示不改变原谱"));
+    } else if (color === study.at.pos.turn) {
+      const label =
+        st.end ||
+        (st.check
+          ? "被将军"
+          : st.claim
+            ? st.claim + " · 可申请和棋"
+            : "行棋中");
+      if (st.claim && !study.at.children.length) {
+        player.append(
+          btn(
+            st.claim + " · 申请和棋",
+            async () => {
+              if (
+                await ask(
+                  "确认和棋",
+                  "结束当前路线并记录和棋结果？",
+                  "确认和棋",
+                )
+              ) {
+                study.claim();
+                selected = null;
+                render();
+              }
+            },
+            "claim",
+          ),
+        );
+      } else
+        player.append(
+          el("span", st.check || st.end ? "pill warn" : "pill", label),
+        );
+    }
+    player.append(el("div", "grow"));
+    if (side === "north") {
+      const flip = btn("", flipBoard);
+      flip.id = "flip";
+      flip.innerHTML = icon("FlipVertical2") + "翻转";
+      flip.title = "翻转棋盘  F";
+      player.append(flip);
+    } else {
+      const sound = btn("", () => {
+        prefs.sound = !prefs.sound;
+        colors();
+        showPlayers();
+        clickSound(false);
+      });
+      sound.innerHTML =
+        icon(prefs.sound ? "Volume2" : "VolumeX") +
+        (prefs.sound ? "音效开" : "音效关");
+      player.append(sound);
+    }
+  }
+}
+function flipBoard() {
+  flipped = !flipped;
+  selected = null;
+  render();
+}
+function paint(anim) {
+  const n = study.at,
+    p = draft || n.pos;
+  const moves =
+    selected !== null && !draft && prefs.hints ? destinations(p, selected) : [];
+  const check = !draft && p.isCheck() ? p.board.kingOf(p.turn) : -1;
+  board.replaceChildren();
+  for (let j = 0; j < 64; j++) {
+    const i = square(j ^ 56),
+      pc = p.board.get(i),
+      name = makeSquare(i);
+    const sq = el("div", "sq" + (((j >> 3) + (j % 8)) % 2 ? " dark" : ""));
+    sq.dataset.sq = name;
+    if (pc) {
+      sq.innerHTML = piece(pc, prefs.style);
+      if (draft || pc.color === p.turn) sq.classList.add("can");
+    }
+    if (!draft && (i === n.move?.from || i === n.move?.to))
+      sq.classList.add("last");
+    if (selected === i) sq.classList.add("sel");
+    if (check === i) sq.classList.add("check");
+    if (moves.includes(i)) sq.classList.add("target");
+    if (prefs.coords) {
+      if (j % 8 === 0) sq.append(el("span", "rank", name[1]));
+      if (j >= 56) sq.append(el("span", "file", name[0]));
+    }
+    board.append(sq);
+  }
+  if (anim && prefs.speed) {
+    for (let [from, to] of [
+      [anim.from, anim.to],
+      ...(anim.rook ? [anim.rook] : []),
+    ]) {
+      if (anim.undo) [from, to] = [to, from];
+      const pic = cell(to).querySelector("svg");
+      if (!pic) continue;
+      pic.style.zIndex = 4;
+      const dx = ((square(from) % 8) - (square(to) % 8)) * 100,
+        dy = ((square(to) >> 3) - (square(from) >> 3)) * 100;
+      pic.animate(
+        [
+          { transform: "translate(" + dx + "%," + dy + "%)" },
+          { transform: "none" },
+        ],
+        { duration: prefs.speed, easing: "ease-out" },
+      ).onfinish = () => (pic.style.zIndex = "");
+    }
+  }
+}
+function render(anim) {
+  paint(anim);
+  showPlayers();
+  $("scores").hidden = !!draft;
+  $("editor").hidden = !draft;
+  $("record").classList.toggle("active", !draft);
+  $("edit").classList.toggle("active", !!draft);
+  $("fen").value = current();
+  $("fen").title = current();
+  if (draft) syncEditor();
+  else
+    drawScores(
+      study,
+      jump,
+      () => load(example),
+      () => {
+        selected = null;
+        render();
+      },
+    );
+}
+function jump(n) {
+  if (!n || draft) return;
+  const last = study.at;
+  study.go(n);
+  selected = null;
+  render(
+    last === n.parent
+      ? n.move
+      : n === last.parent
+        ? { ...last.move, undo: true }
+        : null,
+  );
+}
+async function next() {
+  const cs = study.at.children;
+  if (cs.length < 2) return jump(cs[0]);
+  await dialog("选择下一步", '<div id="choices"></div>', [], () => {
+    cs.forEach((c, i) => {
+      const row = el("div", "row");
+      row.append(
+        btn(
+          (i ? "变例 " + i : "主线") + "　" + c.data.san,
+          () => {
+            jump(c);
+            $("modal").close();
+          },
+          c === study.next ? "on" : "",
+        ),
+      );
+      $("choices").append(row);
+    });
+  });
+}
+$("first").onclick = () => jump(study.root);
+$("back").onclick = () => jump(study.at.parent);
+$("next").onclick = next;
+$("end").onclick = () => {
+  let n = study.at;
+  while (n.children.length) n = n.choice || n.children[0];
+  jump(n);
+};
+function point(e) {
+  const r = board.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) * 8) / r.width),
+    y = Math.floor(((e.clientY - r.top) * 8) / r.height);
+  return x < 0 || x > 7 || y < 0 || y > 7 ? null : square((7 - y) * 8 + x);
+}
+function stopDrag() {
+  $("ghost")?.remove();
+  board.querySelector(".over")?.classList.remove("over");
+  if (drag?.pic) drag.pic.style.opacity = "";
+  drag = null;
+}
+board.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0 || drag) return;
+  e.preventDefault();
+  const i = point(e);
+  if (i === null) return;
+  const p = draft || study.at.pos,
+    pc = p.board.get(i);
+  if (draft && tool !== "move") {
+    place(i);
+    return;
+  }
+  if (!draft && status(study.at).end) {
+    toast("对局已结束，可回退或新建棋局");
+    return;
+  }
+  if (pc && (draft || pc.color === p.turn)) {
+    const same = i === selected;
+    selected = i;
+    paint();
+    board.setPointerCapture(e.pointerId);
+    drag = {
+      id: e.pointerId,
+      from: i,
+      x: e.clientX,
+      y: e.clientY,
+      same,
+      pic: cell(i).querySelector("svg"),
+    };
+  } else if (selected !== null) attempt(selected, i, false);
+};
+board.onpointermove = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)
+    return;
+  if (!drag.moved) {
+    drag.moved = true;
+    const g = drag.pic.cloneNode(true);
+    g.id = "ghost";
+    g.style.width = board.getBoundingClientRect().width / 8 + "px";
+    document.body.append(g);
+    drag.pic.style.opacity = ".2";
+  }
+  const ghost = $("ghost");
+  ghost.style.left = e.clientX + "px";
+  ghost.style.top = e.clientY + "px";
+  board.querySelector(".over")?.classList.remove("over");
+  const to = point(e);
+  if (to !== null) cell(to).classList.add("over");
+};
+board.onpointerup = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const d = drag,
+    to = point(e);
+  stopDrag();
+  if (to !== null && to !== d.from) attempt(d.from, to, true);
+  else if (d.same || d.moved) {
+    selected = null;
+    paint();
+  }
+};
+board.onpointercancel = board.onlostpointercapture = stopDrag;
+window.onblur = stopDrag;
+board.oncontextmenu = (e) => {
+  e.preventDefault();
+  if (draft) {
+    const i = point(e);
+    if (i !== null) {
+      draft.board.take(i);
+      change();
+    }
+  } else {
+    selected = null;
+    paint();
+  }
+};
+async function attempt(from, to, dragging) {
+  selected = null;
+  if (draft) {
+    const pc = draft.board.take(from);
+    if (pc) draft.board.set(to, pc);
+    change();
+    return;
+  }
+  const p = study.at.pos,
+    pc = p.board.get(from);
+  if (!pc || !destinations(p, from).includes(to)) {
+    paint();
+    toast("这一步不合法");
+    return;
+  }
+  const m = { from, to };
+  if (pc.role === "pawn" && (to < 8 || to > 55)) {
+    m.promotion = await dialog(
+      "兵升变 · 选择棋子",
+      "",
+      roles
+        .slice(1, 5)
+        .map((role, i) => [
+          ["后", "车", "象", "马"][i],
+          role,
+          "",
+          piece({ color: pc.color, role }, prefs.style),
+        ]),
+    );
+    if (!m.promotion) {
+      paint();
+      return;
+    }
+  }
+  if (study.play(m)) {
+    const move = study.at.move;
+    clickSound(study.at.data.san.includes("x"));
+    render(dragging ? null : move);
+  } else paint();
+}
+function setTool(value) {
+  tool = value;
+  selected = null;
+  for (const b of document.querySelectorAll("[data-tool]"))
+    b.classList.toggle("on", b.dataset.tool === tool);
+  paint();
+}
+for (const code of "KQRBNPkqrbnp") {
+  const b = btn("", () => setTool(code));
+  b.dataset.tool = code;
+  b.title =
+    (code === code.toUpperCase() ? "白" : "黑") +
+    "王后车象马兵"["KQRBNP".indexOf(code.toUpperCase())];
+  b.innerHTML = piece(parsePiece(code));
+  b.onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    setTool(code);
+    b.setPointerCapture(e.pointerId);
+    const g = b.firstElementChild.cloneNode(true);
+    g.id = "ghost";
+    g.style.width = board.getBoundingClientRect().width / 8 + "px";
+    b.onpointermove = (ev) => {
+      if (
+        Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 5 &&
+        !g.isConnected
+      )
+        document.body.append(g);
+      g.style.left = ev.clientX + "px";
+      g.style.top = ev.clientY + "px";
+    };
+    b.onpointerup = (ev) => {
+      const to = point(ev);
+      if (to !== null && draft) place(to);
+    };
+    b.onlostpointercapture = () => {
+      g.remove();
+      b.onpointermove = b.onpointerup = null;
+    };
+  };
+  $("palette").append(b);
+}
+for (const [id, t] of [
+  ["moveTool", "move"],
+  ["erase", "erase"],
+]) {
+  $(id).dataset.tool = t;
+  $(id).onclick = () => setTool(t);
+}
+function place(i) {
+  if (tool === "erase") draft.board.take(i);
+  else draft.board.set(i, parsePiece(tool));
+  change();
+}
+function change() {
+  edited = true;
+  selected = null;
+  for (const [i, r] of rooks.entries()) {
+    const color = i < 2 ? "white" : "black";
+    if (
+      !draft.board.pieces(color, "rook").has(r) ||
+      !draft.board.pieces(color, "king").has(i < 2 ? 4 : 60)
+    )
+      draft.castlingRights = draft.castlingRights.without(r);
+  }
+  render();
+}
+for (const [i, k] of home.entries()) {
+  const l = el("label"),
+    box = el("input");
+  box.type = "checkbox";
+  box.id = "castle" + i;
+  box.onchange = () => {
+    draft.castlingRights = draft.castlingRights[
+      box.checked ? "with" : "without"
+    ](rooks[i]);
+    change();
+  };
+  l.append(box, k);
+  l.title = (i < 2 ? "白方" : "黑方") + (i % 2 ? "长易位" : "短易位");
+  $("castles").append(l);
+}
+$("ep").add(new Option("无", ""));
+for (const rank of "36")
+  for (const file of "abcdefgh")
+    $("ep").add(new Option(file + rank, file + rank));
+$("turn").onchange = () => {
+  draft.turn = $("turn").value;
+  draft.epSquare = undefined;
+  change();
+};
+$("ep").onchange = () => {
+  draft.epSquare = parseSquare($("ep").value);
+  change();
+};
+for (const id of ["half", "full"])
+  $(id).onchange = () => {
+    draft[id + "moves"] = Math.max(
+      id === "half" ? 0 : 1,
+      Math.min(9999, Math.floor(+$(id).value)),
+    );
+    change();
+  };
+function syncEditor() {
+  const v = validate(draft);
+  [...$("palette").children].forEach((b) => {
+    if (b.dataset.style !== String(prefs.style)) {
+      b.innerHTML = piece(parsePiece(b.dataset.tool), prefs.style);
+      b.dataset.style = prefs.style;
+    }
+  });
+  $("valid").textContent = v.reason
+    ? v.reason + "。可自由演示或导出 FEN。"
+    : "局面可用，可从这里开始新棋谱。";
+  $("valid").classList.toggle("bad", !v.pos);
+  $("apply").disabled = !v.pos;
+  $("turn").value = draft.turn;
+  $("ep").value =
+    draft.epSquare === undefined ? "" : makeSquare(draft.epSquare);
+  $("full").value = draft.fullmoves;
+  $("half").value = draft.halfmoves;
+  rooks.forEach(
+    (r, i) => ($("castle" + i).checked = draft.castlingRights.has(r)),
+  );
+}
+function begin(setup) {
+  draft = setup;
+  edited = false;
+  setTool("move");
+  render();
+}
+$("edit").onclick = () => {
+  if (!draft) begin(readFen(current()));
+};
+$("record").onclick = $("cancelEdit").onclick = async () => {
+  if (
+    !draft ||
+    (edited &&
+      !(await ask(
+        "返回原谱",
+        "放弃当前摆棋修改？可先导出 FEN 保存。",
+        "返回原谱",
+      )))
+  )
+    return;
+  draft = null;
+  edited = false;
+  selected = null;
+  render();
+};
+$("clear").onclick = () => {
+  draft = readFen(EMPTY_FEN);
+  change();
+};
+$("reset").onclick = () => {
+  draft = readFen(INITIAL_FEN);
+  change();
+};
+$("apply").onclick = async () => {
+  const v = validate(draft);
+  if (!v.pos) return;
+  if (
+    (study.dirty || study.root.children.length) &&
+    !(await ask(
+      "从此局面开始",
+      "新建棋谱将替换原谱，之前的走法不会带入。",
+      "新建棋谱",
+    ))
+  )
+    return;
+  replace(new Study(v.pos));
+};
+function replace(s) {
+  study = s;
+  selected = draft = null;
+  edited = false;
+  render();
+}
+const dirty = () => study.dirty || edited;
+window.addEventListener("beforeunload", (e) => {
+  if (dirty()) {
+    e.preventDefault();
+    e.returnValue = false;
+  }
+});
+const leave = () =>
+  !dirty() ||
+  ask(
+    "当前修改未保存",
+    "继续将替换当前棋局和摆棋。可先取消并保存。",
+    "放弃修改并继续",
+  );
+$("new").onclick = async () => {
+  if (await leave()) {
+    flipped = false;
+    replace(new Study());
+  }
+};
+$("rename").onclick = async () => {
+  const name = await dialog(
+    "棋局名称",
+    '<input id="event" type="text" maxlength="80">',
+    [["取消"], ["确定", () => $("event").value.trim(), "primary"]],
+    () => ($("event").value = study.name),
+  );
+  if (name && study.name !== name) {
+    study.headers.set("Event", name);
+    study.dirty = true;
+    render();
+  }
+};
+async function load(text, ext = "") {
+  try {
+    const t = text.trim();
+    if (!t) throw Error("请输入棋谱或局面");
+    if (t.length > 2000000) throw Error("请使用单盘棋谱");
+    if (
+      ext === ".fen" ||
+      (ext !== ".pgn" && t.split(/\s/)[0].split("/").length === 8)
+    ) {
+      const setup = readFen(t),
+        v = validate(setup);
+      if (!v.pos) {
+        if (
+          edited &&
+          !(await ask("导入自由教学局面", "将替换当前摆棋草稿。", "继续"))
+        )
+          return;
+        begin(setup);
+        toast("已进入自由教学模式");
+      } else if (await leave()) replace(new Study(v.pos));
+    } else {
+      const s = Study.load(t);
+      if (await leave()) replace(s);
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
+$("open").onclick = async () => {
+  try {
+    const file = await desk.open();
+    if (file) await load(file.text, file.ext);
+  } catch (e) {
+    toast(e.message);
+  }
+};
+async function save(asFen) {
+  try {
+    const ok = await desk.save(
+      asFen ? "棋盘局面" : study.name,
+      asFen ? "fen" : "pgn",
+      asFen ? current() : study.pgn(),
+    );
+    if (ok) {
+      if (!asFen) study.dirty = false;
+      if (draft) edited = false;
+      render();
+      toast(asFen ? "已保存当前局面 FEN" : "已保存棋谱与所有变例");
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
+$("save").onclick = () => save(!!draft);
+$("export").onclick = () => save(true);
+$("copy").onclick = async () => {
+  try {
+    await desk.copy(current());
+    toast("已复制当前局面 FEN");
+  } catch {
+    toast("未能写入剪贴板，请选择 FEN 文字手动复制");
+  }
+};
+$("paste").onclick = async () => {
+  const text = await dialog(
+    "导入棋谱或局面",
+    '<textarea id="text" placeholder="在这里粘贴单盘 PGN 或 FEN 文本"></textarea>',
+    [["取消"], ["导入", () => $("text").value, "primary"]],
+  );
+  if (text !== undefined) load(text);
+};
+window.onpaste = (e) => {
+  if (!$("modal").open && !e.target.matches("input:not([readonly]),textarea")) {
+    e.preventDefault();
+    load(e.clipboardData.getData("text"));
+  }
+};
+$("settings").onclick = () =>
+  settings(() => {
+    selected = null;
+    render();
+  });
+$("help").onclick = () =>
+  dialog(
+    "棋境 · 0.1 试用版",
+    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时保存 FEN。第一阶段请手动保存。</p>",
+    [["知道了", true, "primary"]],
+  );
+window.onkeydown = (e) => {
+  if (
+    $("modal").open ||
+    drag ||
+    e.target.matches("input:not([readonly]),select,textarea")
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey) {
+    const id = { s: "save", o: "open", n: "new" }[k];
+    if (id) {
+      e.preventDefault();
+      $(id).click();
+    }
+    return;
+  }
+  if (k === "escape") {
+    selected = null;
+    paint();
+  }
+  if (k === "f") flipBoard();
+  if (draft) return;
+  const id = {
+    arrowleft: "back",
+    arrowright: "next",
+    pageup: "back",
+    pagedown: "next",
+    home: "first",
+    end: "end",
+  }[k];
+  if (id) {
+    e.preventDefault();
+    $(id).click();
+  }
+  if (k === "arrowup" || k === "arrowdown") {
+    const cs = study.at.parent?.children;
+    if (cs?.length > 1)
+      jump(
+        cs[
+          (cs.indexOf(study.at) + (k === "arrowup" ? -1 : 1) + cs.length) %
+            cs.length
+        ],
+      );
+  }
+};
+render();

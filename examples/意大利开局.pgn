@@ -1,0 +1,11 @@
+[Event "意大利开局 · 路线比较"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "白方"]
+[Black "黑方"]
+[Result "*"]
+
+{点击棋步回看，或在第 3 回合尝试另一条路线。}
+1. e4 e5 2. Nf3 Nc6 3. Bc4 {瞄准 f7。} (3. Bb5 a6 {西班牙开局。} 4. Ba4 (4. Bxc6 dxc6) 4... Nf6) 3... Bc5 (3... Nf6 {双马防御。} 4. Ng5 d5) 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Bd2 Bxd2+ 8. Nbxd2 d5 9. exd5 Nxd5 10. O-O *
+

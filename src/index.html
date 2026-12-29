@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data:"
+    />
+    <title>棋境 · 国际象棋教学</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div id="logo"></div>
+      <strong>棋境</strong><span class="brand">ChessRealm</span><i></i>
+      <button id="new" title="新建棋局  Ctrl+N">
+        <b data-i="Plus"></b>新建
+      </button>
+      <button id="open" title="打开 PGN 或 FEN  Ctrl+O">
+        <b data-i="FolderOpen"></b>打开
+      </button>
+      <button id="save" title="另存到本地  Ctrl+S">
+        <b data-i="Save"></b>保存
+      </button>
+      <div class="grow"></div>
+      <button id="help" title="使用帮助"><b data-i="CircleHelp"></b></button>
+      <button id="settings" title="棋盘设置">
+        <b data-i="Settings2"></b>设置</button
+      ><i></i>
+    </header>
+    <main>
+      <section id="stage">
+        <div class="player" id="north"></div>
+        <div id="board" aria-label="国际象棋棋盘"></div>
+        <div class="player" id="south"></div>
+      </section>
+      <aside>
+        <div class="panel">
+          <div class="tabs">
+            <button id="record"><b data-i="List"></b>棋谱</button
+            ><button id="edit"><b data-i="ChessRook"></b>摆棋</button>
+          </div>
+          <section id="scores">
+            <div class="topline">
+              <button id="rename" title="编辑棋局名称">
+                <span id="name"></span><b data-i="Pencil"></b></button
+              ><small id="count"></small>
+            </div>
+            <div class="cols">
+              <span>#</span><span><em></em>白方</span
+              ><span><em class="black"></em>黑方</span>
+            </div>
+            <div id="moves"></div>
+            <div id="comment" hidden></div>
+            <nav>
+              <button id="first" title="起始局面  Home">
+                <b data-i="ChevronsLeft"></b></button
+              ><button id="back" title="上一步  ←">
+                <b data-i="ChevronLeft"></b></button
+              ><button id="next" title="下一步  →">
+                <b data-i="ChevronRight"></b></button
+              ><button id="end" title="当前路线末尾  End">
+                <b data-i="ChevronsRight"></b>
+              </button>
+            </nav>
+          </section>
+          <section id="editor" hidden>
+            <div id="palette"></div>
+            <div class="row">
+              <button id="moveTool"><b data-i="Move"></b>移动</button
+              ><button id="erase"><b data-i="Eraser"></b>擦除</button
+              ><button id="clear">清空</button><button id="reset">初始</button>
+            </div>
+            <div class="row">
+              <label>行棋方</label
+              ><select id="turn">
+                <option value="white">白方</option>
+                <option value="black">黑方</option></select
+              ><label>过路格</label
+              ><select id="ep"></select>
+            </div>
+            <div class="row" id="castles">易位权</div>
+            <div class="row">
+              <label>回合</label
+              ><input id="full" type="number" min="1" max="9999" /><label
+                >半回合</label
+              ><input id="half" type="number" min="0" max="9999" />
+            </div>
+            <p id="valid"></p>
+            <div class="grow"></div>
+            <div class="row">
+              <button id="cancelEdit">返回原谱</button
+              ><button id="apply" class="primary">开始走棋</button>
+            </div>
+          </section>
+        </div>
+        <div class="panel fen">
+          <div class="row">
+            <strong>当前局面</strong><small>FEN</small>
+            <div class="grow"></div>
+            <button id="copy" title="复制 FEN">
+              <b data-i="Copy"></b>复制
+            </button>
+          </div>
+          <input readonly id="fen" aria-label="当前 FEN" />
+          <div class="row">
+            <button id="paste"><b data-i="ClipboardPaste"></b>粘贴导入</button
+            ><button id="export"><b data-i="Download"></b>导出局面</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <dialog id="modal">
+      <div class="row">
+        <strong id="title"></strong>
+        <div class="grow"></div>
+        <button id="close"><b data-i="X"></b></button>
+      </div>
+      <section id="content"></section>
+      <div id="actions" class="row"></div>
+    </dialog>
+    <div id="toast" hidden></div>
+    <script src="bundle.js"></script>
+  </body>
+</html>

@@ -1,0 +1,23 @@
+# 棋境 · Windows x64
+
+[使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
+
+本项目处于阶段 1 试用期。启动 release/棋境/棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。
+
+## 从源码构建
+
+在 Windows x64 的项目目录使用 PowerShell、Node.js 26 和 npm。首次安装依赖和获取构建运行时需要联网，生成的软件离线运行。
+
+```powershell
+npm.cmd ci
+.\prepare.ps1
+npm.cmd test
+npm.cmd run dist
+npm.cmd run smoke
+```
+
+prepare.ps1 通过散列检查 Electron 45.8.2 压缩包。重复打包前请关闭运行中的棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。窗口测试使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
+
+## 依赖
+
+规则和 PGN 库 chessops 0.15.2（Niklas Fiekas，GPL-3.0-or-later）。项目按同一许可组织，见 LICENSE。图标 Lucide，Result 来自 @badrap/result，第三方许可随发行包保留。棋子为本项目 SVG 绘制。对应上游源码可通过 package-lock.json 获取。
