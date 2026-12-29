@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
 );
 const dir = fs.mkdtempSync(path.resolve(".build/input-"));
 process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
@@ -57,7 +57,7 @@ try {
   await p.waitForSelector("#board .piece");
   await click("#lessonTools");
   await text("载入课堂示例");
-  await p.waitForSelector(".branch");
+  await p.waitForSelector(".variation summary");
   await key("PageDown");
   await key("PageDown");
   await key("PageDown");

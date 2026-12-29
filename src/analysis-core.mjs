@@ -1,6 +1,6 @@
 import { makeUci, parseUci } from "chessops/util";
 import { makeSan } from "chessops/san";
-import { fen, INITIAL_FEN, status } from "./game.mjs";
+import { makeFen, fen, INITIAL_FEN, status } from "./game.mjs";
 export const value = {
   pawn: 1,
   knight: 3,
@@ -94,7 +94,7 @@ export function endNode(s) {
   while (n.children.length) n = n.children[0];
   return n;
 }
-export function indexOpenings(text) {
+export function indexOpenings(text, positions = {}) {
   const lines = new Map();
   for (const row of text.split(/\r?\n/)) {
     const [eco, name, pgn] = row.split("\t");
@@ -108,7 +108,15 @@ export function indexOpenings(text) {
       key = "";
     for (const step of steps.slice(0, 60)) {
       key += (key ? " " : "") + step.data.san;
-      if (lines.has(key)) entry = lines.get(key);
+      const exact = lines.get(key),
+        other =
+          !exact &&
+          positions[
+            makeFen(step.pos.toSetup()).split(" ").slice(0, 4).join(" ")
+          ];
+      if (exact) entry = exact;
+      else if (lines.has(other))
+        entry = { ...lines.get(other), transposed: true };
     }
     return entry;
   };

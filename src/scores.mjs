@@ -116,7 +116,7 @@ export function drawScores(s, jump, demo, redraw) {
       container.append(box);
       if (view === "连续") {
         head.hidden = true;
-      } else if (alt.collapsed) {
+      } else if (alt.collapsed !== false) {
         box.open = false;
       }
       box.ontoggle = () => {

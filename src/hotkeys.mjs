@@ -32,6 +32,8 @@ const defaults = {
   text: ["棋盘＋讲义", "3"],
   picture: ["导出图片", "Ctrl+Shift+P"],
   bookSave: ["导出完整教案", "Ctrl+Shift+S"],
+  prevCh: ["上一章", "Ctrl+ArrowLeft"],
+  nextCh: ["下一章", "Ctrl+ArrowRight"],
   clear: ["清空本步", "Shift+Delete"],
 };
 function combo(e) {
@@ -54,7 +56,13 @@ export function hotkeys(action, blocked) {
     Object.entries(defaults).map(([k, v]) => [k, v[1]]),
   );
   try {
-    Object.assign(map, JSON.parse(localStorage.getItem("shortcuts2") || "{}"));
+    const saved = JSON.parse(localStorage.getItem("shortcuts2") || "{}");
+    for (const id of Object.keys(map))
+      if (typeof saved[id] === "string") map[id] = saved[id];
+    for (const id of ["prevCh", "nextCh"])
+      if (!saved[id])
+        for (const key of Object.keys(map))
+          if (key !== id && map[key] === map[id]) map[key] = defaults[key][1];
   } catch {}
   const persist = () => localStorage.setItem("shortcuts2", JSON.stringify(map));
   let listening = null;

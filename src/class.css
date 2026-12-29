@@ -293,8 +293,11 @@ header button > svg {
 aside {
   position: relative;
 }
+aside {
+  position: relative;
+}
 #widthGrip {
-  display: none;
+  display: flex;
   position: absolute;
   top: 0;
   bottom: 0;
@@ -484,4 +487,44 @@ aside {
 #popup .layerrow button svg {
   width: 17px;
   height: 17px;
+}
+
+#prepBar {
+  display: none;
+}
+@media (min-height: 760px) {
+  body:not(.teaching) {
+    --pad: 10px;
+    --foot: 28px;
+    --size: min(
+      calc(
+        100vh - var(--head) - var(--foot) - var(--ry) - 2 *
+          (var(--strip) + var(--pad))
+      ),
+      calc(100vw - 30px - var(--gap) - var(--space) - var(--rx))
+    );
+  }
+  body:not(.teaching) main {
+    height: calc(100vh - var(--head) - var(--foot));
+  }
+  body:not(.teaching) #prepBar {
+    height: var(--foot);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  #prepBar button {
+    height: 23px;
+    font-size: 13px;
+    background: transparent;
+    color: var(--mint);
+  }
+  #prepBar button:hover {
+    background: var(--hover);
+  }
 }

@@ -1,6 +1,7 @@
+import { framed, printed } from "./printboard.mjs";
 // Detect seven repeated internal boundaries in each axis, then check the
 // checker pattern. Input is ImageData. Returned coordinates are source pixels.
-export function locate({ data, width: w, height: h }) {
+export function locate({ data, width: w, height: h }, alternatives = true) {
   const min = Math.min(w, h);
   if (min < 80) throw Error("图片太小，请使用更清晰的棋盘截图");
   const edgesX = new Float64Array(w),
@@ -24,7 +25,9 @@ export function locate({ data, width: w, height: h }) {
       if (edges[i] > 0 && edges[i] > edges[i - 1] && edges[i] >= edges[i + 1])
         peaks.push(i);
     peaks.sort((a, b) => edges[b] - edges[a]);
-    const selected = peaks.slice(0, 100).sort((a, b) => a - b);
+    const selected = peaks
+      .slice(0, alternatives ? 130 : 270)
+      .sort((a, b) => a - b);
     const candidates = [{ start: (n - min) / 2, size: min, score: 0 }];
     for (const a of selected)
       for (const b of selected) {
@@ -57,7 +60,7 @@ export function locate({ data, width: w, height: h }) {
         )
       )
         out.push(c);
-      if (out.length === 36) break;
+      if (out.length === (alternatives ? 48 : 280)) break;
     }
     return out;
   }
@@ -90,11 +93,35 @@ export function locate({ data, width: w, height: h }) {
             diff(c, d),
           );
           const noise = Math.max(diff(a, d), diff(b, c));
-          total += Math.max(0, Math.min(1, (contrast - 10) / 35) - noise / 65);
+          total += Math.max(0, Math.min(1, (contrast - 9) / 25) - noise / 65);
         }
     }
+    // Penalize missing outer ranks and empty demonstration boards beside a game.
+    let occupied = 0,
+      border = 0;
+    for (let i = 0; i < 8; i++)
+      for (let j = 0; j < 8; j++) {
+        const a = sample(i + 0.13, j + 0.23);
+        if (
+          diff(a, sample(i + 0.5, j + 0.55)) > 32 ||
+          diff(a, sample(i + 0.36, j + 0.66)) > 32
+        )
+          occupied++;
+        if (
+          (!i || !j || i === 7 || j === 7) &&
+          diff(
+            a,
+            sample((i === 7 ? 6 : i + 1) + 0.13, (j === 7 ? 6 : j + 1) + 0.23),
+          ) < 28
+        )
+          border++;
+      }
     const score =
-      (total / 196) * (0.8 + (0.2 * size) / min) * (0.8 + 0.2 * weight);
+      (total / 196) *
+      (0.5 + (0.5 * border) / 28) *
+      (occupied < 2 ? 0.65 : 1) *
+      (0.8 + (0.2 * size) / min) *
+      (0.8 + 0.2 * weight);
     if (score > best.score) best = { x, y, size, score };
   }
   check(best.x, best.y, min, 0);
@@ -111,5 +138,50 @@ export function locate({ data, width: w, height: h }) {
         ),
       );
     }
+  const anchor = best;
+  for (const dx of [-1, 0, 1])
+    for (const dy of [-1, 0, 1]) {
+      if (!dx && !dy) continue;
+      const x = anchor.x + (dx * anchor.size) / 8,
+        y = anchor.y + (dy * anchor.size) / 8;
+      if (x >= 0 && y >= 0 && x + anchor.size <= w && y + anchor.size <= h)
+        check(x, y, anchor.size, 0.8);
+    }
+  if (alternatives && best.score > 0.25) {
+    let active = 0;
+    for (let i = 0; i < 8; i++)
+      for (let j = 0; j < 8; j++) {
+        const at = (u) =>
+          4 *
+          (Math.floor(best.x + ((i + u) * best.size) / 8) +
+            w * Math.floor(best.y + ((j + 0.52) * best.size) / 8));
+        if (diff(at(0.1), at(0.5)) > 35 || diff(at(0.3), at(0.7)) > 35)
+          active++;
+      }
+    if (active < 2) {
+      for (const [left, right] of [
+        [0, Math.floor(best.x)],
+        [Math.ceil(best.x + best.size), w],
+      ]) {
+        const width = right - left;
+        if (width < 120) continue;
+        const part = new Uint8ClampedArray(width * h * 4);
+        for (let y = 0; y < h; y++)
+          part.set(
+            data.subarray(4 * (w * y + left), 4 * (w * y + right)),
+            4 * width * y,
+          );
+        const other = locate({ width, height: h, data: part }, false);
+        if (other.score > 0.24) return { ...other, x: left + other.x };
+      }
+    }
+  }
+  if (best.score < 0.36) {
+    const image = { width: w, height: h, data };
+    const frame = framed(image);
+    if (frame && printed(image, frame)) return frame;
+    if (w === h && printed(image, { x: 0, y: 0, size: w }))
+      return { x: 0, y: 0, size: w, score: 0.45, uncertain: false };
+  }
   return { ...best, uncertain: best.score < 0.36 };
 }

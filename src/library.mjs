@@ -2,6 +2,7 @@ import { $, el, btn, dialog, ask, toast } from "./ui.mjs";
 import { Study, fen } from "./game.mjs";
 import { thumbnail, input } from "./books.mjs";
 export function library(api) {
+  const folded = new Set();
   const fresh = () => ({
     format: "jy1",
     items: [],
@@ -158,10 +159,15 @@ export function library(api) {
             "最近",
             "收藏",
             "回收站",
-            ...db.folders.sort(),
+            ...db.folders
+              .sort()
+              .filter(
+                (f) =>
+                  ![...folded].some((parent) => f.startsWith(parent + "/")),
+              ),
           ]) {
             const b = btn(
-              (db.folders.includes(f) ? "▱ " : "") + f,
+              db.folders.includes(f) ? f.split("/").at(-1) : f,
               () => {
                 scope = f;
                 page = 0;
@@ -186,26 +192,58 @@ export function library(api) {
               b.oncontextmenu = (e) => {
                 e.preventDefault();
                 run(async () => {
-                  const v = await input("重命名目录", f);
+                  const raw = await input(
+                    "重命名或移动目录 · 用 / 指定路径",
+                    f,
+                  );
+                  const parts = raw
+                    ? raw
+                        .split("/")
+                        .map((x) => x.trim())
+                        .filter(Boolean)
+                    : [];
+                  const v = parts.join("/");
                   if (
                     v &&
                     !db.folders.includes(v) &&
                     !v.startsWith(f + "/") &&
-                    !["全部", "最近", "收藏", "回收站"].includes(v)
+                    !["全部", "最近", "收藏", "回收站"].includes(parts[0])
                   ) {
                     const rename = (n) =>
                       n === f || n.startsWith(f + "/")
                         ? v + n.slice(f.length)
                         : n;
                     db.folders = db.folders.map(rename);
-                    db.items.forEach((a) => (a.folder = rename(a.folder)));
+                    folded.clear();
+                    for (let i = 1; i < parts.length; i++) {
+                      const path = parts.slice(0, i).join("/");
+                      if (!db.folders.includes(path)) db.folders.push(path);
+                    }
+                    db.items.forEach((a) => {
+                      if (!a.group) a.folder = rename(a.folder);
+                    });
                     scope = v;
                     await save();
                   }
                   open();
                 });
               };
-            filters.append(b);
+            if (db.folders.includes(f)) {
+              const row = el("div", "folderRow");
+              b.title = f + " · 右键重命名或移动";
+              const parent = db.folders.some((x) => x.startsWith(f + "/"));
+              const toggle = btn(folded.has(f) ? "▸" : "▾", () => {
+                if (folded.has(f)) folded.delete(f);
+                else folded.add(f);
+                refresh();
+              });
+              toggle.title = folded.has(f) ? "展开" : "收起";
+              if (!parent) toggle.style.visibility = "hidden";
+              row.style.paddingLeft =
+                Math.min(68, 12 * (f.split("/").length - 1)) + "px";
+              row.append(toggle, b);
+              filters.append(row);
+            } else filters.append(b);
           }
           filters.append(
             btn("＋ 新建目录", () =>
@@ -224,6 +262,7 @@ export function library(api) {
                     if (["全部", "最近", "收藏", "回收站"].includes(n)) break;
                     if (!db.folders.includes(n)) db.folders.push(n);
                   }
+                  folded.clear();
                   scope = n;
                   await save();
                 }
@@ -231,6 +270,74 @@ export function library(api) {
               }),
             ),
           );
+          function restorePath(path) {
+            let parent = "";
+            for (const part of path.split("/").filter(Boolean)) {
+              parent += (parent ? "/" : "") + part;
+              if (!db.folders.includes(parent)) db.folders.push(parent);
+            }
+          }
+          if (db.folders.includes(scope)) {
+            const target = scope;
+            const inside = (f) => f === target || f.startsWith(target + "/");
+            filters.append(
+              btn("目录移入回收站", () =>
+                run(async () => {
+                  const items = db.items.filter(
+                    (a) => !a.deleted && inside(a.folder),
+                  );
+                  if (
+                    await ask(
+                      "移除所选目录及子目录",
+                      "将同时移入 " +
+                        items.length +
+                        " 份教案，可在回收站恢复。",
+                      "移入回收站",
+                    )
+                  ) {
+                    const id = crypto.randomUUID();
+                    (db.removedFolders ??= []).push({
+                      id,
+                      target,
+                      paths: db.folders.filter(inside),
+                    });
+                    db.folders = db.folders.filter((f) => !inside(f));
+                    for (const a of items) {
+                      a.deleted = true;
+                      a.group = id;
+                    }
+                    folded.clear();
+                    scope = "回收站";
+                    await save();
+                  }
+                  open();
+                }),
+              ),
+            );
+          }
+          if (scope === "回收站")
+            for (const group of db.removedFolders || []) {
+              const restore = btn(
+                "恢复目录 · " + group.target,
+                safe(async () => {
+                  for (const path of group.paths) restorePath(path);
+                  for (const a of db.items)
+                    if (a.group === group.id) {
+                      a.deleted = false;
+                      delete a.group;
+                    }
+                  db.removedFolders = db.removedFolders.filter(
+                    (g) => g !== group,
+                  );
+                  folded.clear();
+                  scope = group.target;
+                  await save();
+                  refresh();
+                }),
+              );
+              restore.title = group.target + " · 同名目录会合并，保留各自教案";
+              filters.append(restore);
+            }
           const list = db.items.filter((a) => {
             if (!!a.deleted !== (scope === "回收站")) return false;
             if ((scope === "收藏" && !a.star) || (scope === "最近" && !a.seen))
@@ -299,7 +406,12 @@ export function library(api) {
                   }),
                 ),
               );
-            if (a.deleted) action("恢复", () => (a.deleted = false));
+            if (a.deleted)
+              action("恢复", () => {
+                restorePath(a.folder);
+                delete a.group;
+                a.deleted = false;
+              });
             else {
               row.draggable = true;
               row.ondragstart = (e) => e.dataTransfer.setData("text", a.id);

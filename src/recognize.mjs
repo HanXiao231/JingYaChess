@@ -19,7 +19,7 @@ export function loadTemplates(json) {
     return { code, bytes };
   });
 }
-function tile({ width, height, data }, box, square) {
+export function tile({ width, height, data }, box, square) {
   const result = new Float32Array(576),
     outer = [];
   const step = box.size / 8,
@@ -47,7 +47,7 @@ function tile({ width, height, data }, box, square) {
   const bg = outer[outer.length >> 1];
   return { bg, result };
 }
-const index = [];
+export const index = [];
 for (let i = 0; i < 576; i++) {
   const u = Math.min(i % 24, 23 - (i % 24)),
     v = Math.min(Math.floor(i / 24), 23 - Math.floor(i / 24));

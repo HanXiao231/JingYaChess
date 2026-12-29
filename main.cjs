@@ -84,7 +84,13 @@ app.whenReady().then(() => {
       "board.json",
     );
     if (!fs.existsSync(file) || fs.statSync(file).size > 1500000) return null;
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    const board = JSON.parse(fs.readFileSync(file, "utf8"));
+    const styles = path.join(path.dirname(file), "styles.json");
+    try {
+      if (fs.statSync(styles).size < 2000000)
+        board.styles = JSON.parse(fs.readFileSync(styles, "utf8"));
+    } catch {}
+    return board;
   });
   ipcMain.handle("scan-source", async (_, kind) => {
     function png(image) {

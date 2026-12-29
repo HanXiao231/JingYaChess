@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const executablePath = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
 );
 const dir = (process.env.JY_TEST_DIR = fs.mkdtempSync(
   path.resolve(".build/book-"),
@@ -126,6 +126,17 @@ try {
   await button("＋ 新建目录");
   await p.fill("#field", "开局教学/初级班");
   await p.click("#actions .primary");
+  await p.click('#filters [title="收起"]');
+  assert.equal(
+    await p.locator('#filters button:has-text("初级班")').count(),
+    0,
+  );
+  await p.click('#filters [title="展开"]');
+  await button("开局教学");
+  await button("目录移入回收站");
+  await p.click("#actions .primary");
+  await button("恢复目录 · 开局教学");
+  await button("初级班");
   await button("全部");
   await p.waitForSelector(".catalogRow");
   await p.screenshot({ path: ".build/library.png", scale: "css" });

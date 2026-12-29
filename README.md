@@ -2,7 +2,7 @@
 
 [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
 
-第六阶段离线教学版为 0.6.0。启动 release/静雅棋境-0.6.0/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
+离线教学版为 0.7.0。启动 release/静雅棋境-0.7.0/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
 
 ## 从源码构建
 
@@ -29,3 +29,5 @@ prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重�
 截图识别内置资源 model/board.json 由 node build-model.mjs 使用项目原创 SVG 生成。src/symbols.mjs 在本机从已安装的 Segoe UI Symbol 提取临时特征，无字体文件随包分发。测试中的桌面和系统剪贴板输入为隔离替身，避免读取真实私人内容。识别采用特征模板匹配，未训练云端模型。
 
 完整 Windows ZIP 解压验证后，可用 pwsh -File pack-extras.ps1 生成独立引擎包、识别资源包、源码和 SHA256 清单。资源包的 engine 或 model 文件夹应与静雅棋境.exe 同级。
+
+样式档案见 model/来源说明.txt。开局转置表由 node openings/build-index.mjs 从本地 all.tsv 重建。

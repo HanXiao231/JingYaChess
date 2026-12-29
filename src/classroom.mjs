@@ -335,6 +335,25 @@ export function classroom(api) {
         button(Trash2, "清空", () => art.clear(k));
         pop.append(row);
       }
+      item(
+        api.arrowLayer() ? "隐藏引擎推荐箭头" : "显示引擎推荐箭头",
+        api.arrowLayer() ? EyeOff : Eye,
+        () => {
+          api.arrowLayer(true);
+          close();
+          layers();
+        },
+      );
+      item(
+        cfg().lockShapes ? "橡皮也擦标记" : "橡皮只擦手写",
+        cfg().lockShapes ? LockKeyholeOpen : LockKeyhole,
+        () => {
+          cfg().lockShapes = !cfg().lockShapes;
+          persist();
+          close();
+          layers();
+        },
+      );
       item("清空本步和窗口白板", Trash2, () => art.clear("all"));
       pop.append(el("small", "", "白板临时显示，不随棋谱保存。"));
     });
@@ -445,9 +464,7 @@ export function classroom(api) {
     for (const k of ["button", "score", "text"])
       style.setProperty("--" + k, c[k] + "px");
     style.setProperty("--coord", c.coord / 8 + "cqw");
-    if (original)
-      style.setProperty("--width", Math.min(innerWidth * 0.44, c.side) + "px");
-    else style.removeProperty("--width");
+    style.setProperty("--width", Math.min(innerWidth * 0.44, c.side) + "px");
   }
   function position() {
     const c = cfg(),
@@ -455,7 +472,8 @@ export function classroom(api) {
       vert = ["left", "right"].includes(c.dock);
     dock.classList.toggle("vertical", vert);
     document.body.dataset.dock = c.dock;
-    const available = vert ? innerHeight - start - 7 : innerWidth - 12;
+    const bottom = innerHeight - $("prepBar").offsetHeight;
+    const available = vert ? bottom - start - 7 : innerWidth - 12;
     let count = dock.classList.contains("fold") ? 1 : dock.children.length;
     let fit = Math.max(1, Math.floor((available - 14) / (c.button + 3)));
     dock.style.setProperty(
@@ -467,10 +485,10 @@ export function classroom(api) {
     document.body.style.setProperty("--reserve", (vert ? w : h) + 14 + "px");
     dock.style.top =
       (vert
-        ? start + Math.max(0, innerHeight - h - start - 6) * c.offset
+        ? start + Math.max(0, bottom - h - start - 6) * c.offset
         : c.dock === "top"
           ? start
-          : innerHeight - h - 6) + "px";
+          : bottom - h - 6) + "px";
     dock.style.left =
       (vert
         ? c.dock === "left"
@@ -632,7 +650,7 @@ export function classroom(api) {
   });
   const grip = $("widthGrip");
   grip.onpointerdown = (e) => {
-    if (original) grip.setPointerCapture(e.pointerId);
+    grip.setPointerCapture(e.pointerId);
   };
   grip.onpointermove = (e) => {
     if (grip.hasPointerCapture(e.pointerId)) {

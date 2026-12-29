@@ -1,3 +1,5 @@
+import { printed, smooth } from "./printboard.mjs";
+import { match, profile, valid, augment } from "./profiles.mjs";
 import { symbols } from "./symbols.mjs";
 import { $, dialog, toast, btn, el } from "./ui.mjs";
 import { readFen, validate, makeSquare } from "./game.mjs";
@@ -19,6 +21,7 @@ const markup = `<div id="scanner">
 </div>
 <div id="scanEmpty">拖入棋盘截图，或按 Ctrl+V 粘贴<br><small>PNG / JPEG / BMP / WebP　·　正视二维棋盘</small></div>
 <div id="scanWork" hidden>
+<div class="row" id="styleRow"><label>棋子样式 <select id="scanProfile"></select></label><small id="matched"></small><button id="scanDelete" hidden>删除自存样式</button></div>
 <div id="scanCompare">
 <section><div class="row"><strong id="scanOriginal">原图</strong><button id="scanCrop">重新框选</button><button id="scanAuto">自动定位</button></div>
  <div id="scanSource"><canvas id="scanCanvas"></canvas></div>
@@ -32,7 +35,7 @@ const markup = `<div id="scanner">
  <select id="scanTurn" aria-label="行棋方"><option value="w">白方走</option><option value="b">黑方走</option></select></div>
  <div id="scanRights">易位权 <label><input type="checkbox" value="K">K</label><label><input type="checkbox" value="Q">Q</label><label><input type="checkbox" value="k">k</label><label><input type="checkbox" value="q">q</label></div>
  <div class="row"><label>过路格<select id="scanEp"><option>-</option></select></label><label>半回合<input type="number" min="0" max="9999" id="scanHalf" value="0"></label><label>回合<input type="number" min="1" max="9999" id="scanFull" value="1"></label></div>
- <details><summary>适配其他棋子样式</summary><small>先导入同一主题的标准开局截图，核对框选和方向后采样，再导入目标图。仅本次运行保留格子特征。</small><div class="row"><button id="scanLearn">采样初始局面</button><button id="scanForget">清除采样</button></div></details>
+ <details><summary>适配其他棋子样式</summary><small>先导入同一主题的标准开局截图，核对框选和方向后采样，再导入目标图。可命名保存到本机。只存棋子特征，不保存截图。</small><div class="row"><button id="scanLearn">采样初始局面</button><button id="scanForget">清除采样</button></div><div class="row"><input id="styleName" maxlength="24" placeholder="样式名称" style="width:105px"><button id="saveStyle" disabled>保存样式</button></div></details>
 </section></div>
 <div id="scanStatus"></div><div id="scanFen"></div>
 <label id="scanConsent"><input type="checkbox" id="scanChecked">我已核对棋子、方向、行棋方和局面信息</label>
@@ -44,7 +47,17 @@ const supported = (f) =>
 export function scanner(api) {
   let receive,
     samples = [],
-    templates;
+    templates,
+    builtin = [],
+    saved = [];
+  const storeKey = "boardStyles1";
+  try {
+    saved = JSON.parse(localStorage.getItem(storeKey) || "[]")
+      .slice(0, 30)
+      .filter(valid);
+  } catch {
+    saved = [];
+  }
   const allowed = () => !api.blocked() && (!$("modal").open || !!receive);
   function input(blob) {
     if (!allowed()) return;
@@ -115,23 +128,99 @@ export function scanner(api) {
         );
       else message("请对照原图逐格核实，确认后才会导入");
     }
-    function analyze(rect) {
+    const select = () => $("scanProfile");
+    const list = () => [...saved, ...builtin];
+    function options(value = "auto") {
+      const menu = select();
+      menu.replaceChildren(
+        new Option("自动匹配", "auto"),
+        new Option("通用模板", "base"),
+      );
+      if (samples.length) menu.add(new Option("本次采样", "learn"));
+      list().forEach((p, i) =>
+        menu.add(
+          new Option((i < saved.length ? "我的 · " : "") + p.name, String(i)),
+        ),
+      );
+      menu.value = value;
+      controls();
+    }
+    function controls() {
+      $("scanDelete").hidden = !saved[+select().value];
+      $("scanDelete").textContent = "删除自存样式";
+      $("saveStyle").disabled = !samples.length;
+      $("scanForget").disabled = !samples.length;
+    }
+    function store(next) {
+      try {
+        localStorage.setItem(storeKey, JSON.stringify(next));
+        saved = next;
+        return true;
+      } catch {
+        message("保存失败，请检查可用空间");
+        return false;
+      }
+    }
+    function analyze(rect, keep = false) {
+      const old = cells;
+      if (!keep) history = [];
+      const mode = select().value;
+      controls();
       drag = null;
       box = rect;
-      history = [];
       cropping = false;
-      const models = [...(templates || []), ...samples];
+      const learning = mode === "learn";
+      const models = learning ? samples : templates || [];
+      const print = printed(image, box);
+      const sourceImage = print ? smooth(image, box) : image;
       cells = models.length
-        ? recognize(image, box, models)
+        ? recognize(sourceImage, box, models)
         : Array.from({ length: 64 }, () => ({ code: "", uncertain: true }));
+      const candidates =
+        mode === "auto" ? list() : list().filter((_, i) => String(i) === mode);
+      let label = learning ? "本次采样" : "通用模板";
+      if (candidates.length) {
+        const result = match(
+          sourceImage,
+          box,
+          cells,
+          candidates,
+          mode !== "auto",
+        );
+        cells = result.cells;
+        label = (mode === "auto" ? "自动 · " : "指定 · ") + result.name;
+        if (result.score < 0.75) label += " · 匹配较弱";
+      }
+      if (keep) {
+        old.forEach((c, i) => {
+          if (c.checked) cells[i] = c;
+        });
+        history = [];
+      }
+      const white = cells.findIndex((c) => c.code === "K"),
+        black = cells.findIndex((c) => c.code === "k");
+      const hint =
+        white >= 0 && black >= 0 && Math.abs((white >> 3) - (black >> 3)) >= 5
+          ? white > black
+            ? "白"
+            : "黑"
+          : "";
+      $("scanFlip").title = hint
+        ? "依据双王位置推测" + hint + "方在下，请对照坐标确认"
+        : "请对照坐标确认棋盘方向";
+      if (hint) label += " · 推测" + hint + "方在下";
+      if (print) label += " · 斜纹图请逐格核对";
+      $("matched").textContent =
+        label +
+        (keep && old.some((c) => c.checked) ? " · 已保留手动核对格" : "");
       drawSource();
       paint();
       message(
-        !models.length
+        !models.length && !candidates.length
           ? "未找到识别资源，请放回 model 文件夹或手动摆放"
           : rect.uncertain
             ? "定位不确定，请核对原图或重新框选"
-            : samples.length
+            : learning
               ? "已使用本次采样，请逐格核对"
               : "请核对橙框和其他格子，可用原图重新框选",
       );
@@ -251,10 +340,12 @@ export function scanner(api) {
         image = ctx.getImageData(0, 0, source.width, source.height);
         if (!templates)
           try {
-            templates = [
-              ...loadTemplates(await desk.scanModel()),
-              ...symbols(),
-            ];
+            const data = await desk.scanModel();
+            if (!active || seq !== id) return;
+            templates = [...loadTemplates(data), ...symbols()];
+            if (Array.isArray(data.styles))
+              builtin = data.styles.slice(0, 50).filter(valid);
+            options(select().value);
           } catch {}
         if (!active || seq !== id) return;
         $("scanWork").hidden = false;
@@ -307,12 +398,40 @@ export function scanner(api) {
             paint();
           }
         };
-        $("scanForget").disabled = !samples.length;
+        options(samples.length ? "learn" : "auto");
+        select().onchange = () => analyze(box, true);
+        $("saveStyle").onclick = () => {
+          const name = $("styleName").value.trim();
+          if (!name || saved.some((p) => p.name === name))
+            return message("请填写未使用的样式名称");
+          if (saved.length >= 30)
+            return message("最多保存 30 套，请先删除不用的样式");
+          const p = profile(name, augment(samples));
+          if (!valid(p) || !store([p, ...saved])) return;
+          samples = [];
+          options();
+          analyze(box, true);
+          message("已存入本机，下次导入自动匹配");
+        };
+        $("scanDelete").onclick = () => {
+          const b = $("scanDelete"),
+            i = +select().value;
+          if (!saved[i]) return;
+          if (b.textContent !== "确认删除") return (b.textContent = "确认删除");
+          if (!store(saved.filter((_, j) => j !== i))) return;
+          options();
+          analyze(box, true);
+          message("已删除自存样式");
+        };
         $("scanLearn").onclick = () => {
           if (cropping) return message("请先完成框选");
           try {
-            samples = calibrate(image, box, flip());
-            $("scanForget").disabled = false;
+            samples = calibrate(
+              printed(image, box) ? smooth(image, box) : image,
+              box,
+              flip(),
+            );
+            options("learn");
             analyze(box);
             message("已采样。请选取同主题的目标图片。");
           } catch (e) {
@@ -321,7 +440,8 @@ export function scanner(api) {
         };
         $("scanForget").onclick = () => {
           samples = [];
-          $("scanForget").disabled = true;
+          options();
+          analyze(box, true);
           message("已清除采样，下一次识别恢复内置模板");
         };
         for (const file of "abcdefgh")

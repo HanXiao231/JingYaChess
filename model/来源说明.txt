@@ -1,0 +1,21 @@
+静雅棋境 0.7.0 · 离线识别特征
+board.json 来自本项目自绘棋子。styles.json 包含 15 组棋子识别特征，每个样本为 128 个量化值。仅用于分类。程序不显示第三方棋子图案，发行包不含参考截图、SVG 素材或站点代码。名称仅用于说明外观近似，不代表来源判断或官方合作。
+
+10 组参考外观来自 lichess-org/lila，版本 04c1b027cd1e7bd9b38f0c098d0cc099fa07648a
+https://github.com/lichess-org/lila/blob/04c1b027cd1e7bd9b38f0c098d0cc099fa07648a/COPYING.md
+cburnett — Colin M. L. Burnett, GPL-2.0-or-later
+merida — Armando Hernandez Marroquin, GPL-2.0-or-later
+rhosgfx — RhosGFX, CC0
+chessnut — Alexis Luengas, Apache-2.0
+fantasy, spatial, celtic — Maurizio Monge, MIT
+mpchess — Maxime Chupin, GPL-3.0-or-later
+kiwen-suwi — neverRare, CC BY 4.0
+firi — James Faure, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+处理流程为离线栅格化、计算亮度差和边缘特征、散列投影、归一化及量化。
+
+其余 5 组使用 fenshot 公开测试图中的棋子类别和局部对比度统计，见 fenshot-LICENSE.txt
+https://github.com/scoriiu/fenshot/tree/bd13c283ea591ad985386ba16b9f1ce07ceed37c/packages/fenshot/tests/fixtures
+Chess.com 绿盘、Horsey、浅蓝棋盘、灰阶视频棋盘、黑白斜纹。编译时使用文件见 compile.mjs。
+重建可选。源码根目录 .build/refs 下按 样式名-wK.svg 等命名放置上述 public/piece 下各套 12 个参考文件，放入对应测试 PNG，将 testset-manifest.json 放在 .build/manifest.json。安装项目依赖后运行 node model/compile.mjs。普通构建直接使用现有 JSON，无须上述图片。
+自存样式只存于该版本本地数据，在截图窗口中管理。

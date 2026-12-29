@@ -268,3 +268,19 @@ header {
 #handout:has(.richView) h2 {
   font-size: 1.05em;
 }
+
+.folderRow {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+#filters .folderRow button:first-child {
+  width: 22px;
+  padding: 2px;
+  justify-content: center;
+}
+#filters .folderRow button:last-child {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}

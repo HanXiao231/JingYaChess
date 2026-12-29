@@ -15,9 +15,13 @@ import { piece } from "./pieces.mjs";
 import { renderShapes } from "./drawing.mjs";
 import openings from "../openings/all.tsv";
 import zh from "../openings/zh.json";
-const findOpening = indexOpenings(openings);
+import positions from "../openings/positions.json";
+const findOpening = indexOpenings(openings, positions);
 export const titleOf = (o) =>
-  o.eco + " · " + (zh[o.name.split(":")[0]] || o.name);
+  o.eco +
+  " · " +
+  (zh[o.name.split(":")[0]] || o.name) +
+  (o.transposed ? " · 转置" : "");
 export function analysis(api) {
   let running = false,
     paused = false,
@@ -459,6 +463,14 @@ export function analysis(api) {
     if (!api.teaching() && !reviews.active()) options();
   };
   return {
+    arrowLayer(toggle = false) {
+      if (toggle) {
+        cfg.arrow = !cfg.arrow;
+        localStorage.setItem("analysis4", JSON.stringify(cfg));
+        overlay();
+      }
+      return cfg.arrow;
+    },
     players,
     sync,
     headers(s) {

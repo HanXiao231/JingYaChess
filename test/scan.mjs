@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
 );
 const dir = (process.env.JY_TEST_DIR = fs.mkdtempSync(
   path.resolve(".build/scan-"),
@@ -106,6 +106,30 @@ try {
   await click("#scanLearn");
   assert.match(await p.innerText("#scanState"), /已采样/);
   await click("#scanForget");
+  await click("#scanLearn");
+  await p.fill("#styleName", "课堂样式");
+  await click("#saveStyle");
+  await p.reload();
+  await wait("#board .piece");
+  await click("#scan");
+  await p.setInputFiles("#scanFile", first);
+  await verify();
+  await p.selectOption("#scanProfile", { label: "我的 · 课堂样式" });
+  await verify();
+  await click("#scanErase");
+  await click("#scanGrid [data-square=e1]");
+  await p.selectOption("#scanProfile", "auto");
+  assert.equal(
+    await p.getAttribute("#scanGrid [data-square=e1]", "data-code"),
+    "",
+  );
+  await p.selectOption("#scanProfile", { label: "我的 · 课堂样式" });
+  await click("#scanDelete");
+  await click("#scanDelete");
+  assert.doesNotMatch(await p.textContent("#scanProfile"), /课堂样式/);
+  await click("#scanAuto");
+  await verify();
+  await click("#scanOptions summary");
   await click("#scanOptions summary");
   await click("#scanPieces [data-code=q]");
   await click("#scanGrid [data-square=e4]");

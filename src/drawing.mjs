@@ -325,7 +325,12 @@ export function drawing(api) {
     } else if (a.stroke) {
       const patch = {};
       if (!a.stroke.erase || l.ink.length) patch.ink = [...l.ink, a.stroke];
-      if (a.stroke.erase && !a.screen && shown.shapes) {
+      if (
+        a.stroke.erase &&
+        !a.screen &&
+        shown.shapes &&
+        !api.cfg().lockShapes
+      ) {
         const kept = l.shapes.filter((s) => {
           const from = center(s.from, false),
             to = center(s.to, false);

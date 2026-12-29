@@ -1,7 +1,13 @@
 import DOMPurify from "dompurify";
 import { $, el, btn, toast, dialog, ask } from "./ui.mjs";
 import { Study, fen, readFen, makeFen } from "./game.mjs";
-import { pathOf, atPath, packPosition, unpackPosition } from "./lesson.mjs";
+import {
+  nodes,
+  pathOf,
+  atPath,
+  packPosition,
+  unpackPosition,
+} from "./lesson.mjs";
 import { render as picture } from "./picture.mjs";
 import { piece } from "./pieces.mjs";
 import { library } from "./library.mjs";
@@ -52,6 +58,15 @@ export function thumbnail(c) {
 }
 function hydrate(c) {
   const s = Study.load(c.pgn);
+  if (Array.isArray(c.choices)) {
+    let i = 0;
+    for (const n of nodes(s))
+      if (n.children.length > 1) {
+        const j = c.choices[i++];
+        if (Number.isInteger(j) && j >= 0 && j < n.children.length)
+          n.choice = n.children[j];
+      }
+  }
   s.go(atPath(s, c.path || []) || s.root);
   s.dirty = !!c.dirty;
   const pos = c.draft ? unpackPosition(c.draft) : null;
@@ -103,6 +118,9 @@ export function books(api) {
       pgn: v.s.pgn(),
       preview: v.d ? makeFen(v.d) : fen(v.s.at.pos),
       path: pathOf(v.s.at),
+      choices: [...nodes(v.s)]
+        .filter((n) => n.children.length > 1)
+        .map((n) => Math.max(0, n.children.indexOf(n.choice))),
       flip: v.f,
       edited: v.e,
       dirty: v.s.dirty,
@@ -295,23 +313,6 @@ export function books(api) {
     if (current().chapters[target]) activate(i, target);
     else toast(d < 0 ? "已经是第一章" : "已经是最后一章");
   }
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (
-        $("modal").open ||
-        !e.ctrlKey ||
-        e.target.matches("input,textarea,select,[contenteditable]")
-      )
-        return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        step(e.key === "ArrowLeft" ? -1 : 1);
-      }
-    },
-    true,
-  );
   async function directory() {
     capture();
     const b = current(),
@@ -381,7 +382,11 @@ export function books(api) {
       if (!selected) return;
       cs.push(clone(selected));
       b.index = cs.length - 1;
-    } else if (action === "reset") cs.forEach((c) => (c.path = []));
+    } else if (action === "reset")
+      cs.forEach((c) => {
+        c.path = [];
+        c.choices = [];
+      });
     else {
       const c = action === "copy" ? clone(chapter()) : fresh().chapters[0];
       c.name =
@@ -403,7 +408,10 @@ export function books(api) {
         cs.splice(j - 1, 0, cs.splice(j, 1)[0]);
         b.index = cs.indexOf(cur);
       }
-      if (type === "reset") cs[j].path = [];
+      if (type === "reset") {
+        cs[j].path = [];
+        cs[j].choices = [];
+      }
       if (type === "del") {
         if (cs.length === 1) return toast("至少保留一个章节");
         if (

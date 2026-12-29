@@ -269,3 +269,17 @@ dialog:has(#scanner) #content {
 #scanOptions small {
   font-size: 13px;
 }
+
+#styleRow {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+#styleRow select {
+  max-width: 210px;
+}
+#matched {
+  color: var(--mint);
+}
+#scanWork.isCropping #styleRow {
+  display: none;
+}

@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
 );
 process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
 const app = await electron.launch({ executablePath: exe, timeout: 20000 });
@@ -76,13 +76,21 @@ try {
   await click("#new");
   assert.equal(await fen(), initial);
   await click("#open");
-  await p.waitForSelector(".branch button");
+  await p.waitForSelector(".variation summary");
+  assert.equal(
+    await p
+      .locator(".variation")
+      .first()
+      .evaluate((e) => e.open),
+    false,
+  );
+  await click(".variation summary");
   await click(".branch button");
   assert.match(await fen(), / c6 /);
   console.log("点击、拖动、非法走法、变例选择和磁盘 PGN 往返通过");
   await click("#new");
   await click(".empty button");
-  await p.waitForSelector(".branch button");
+  await p.waitForSelector(".variation summary");
   await key("End");
   await p.waitForFunction(() => document.querySelector("#toast").hidden);
   await snap("example");

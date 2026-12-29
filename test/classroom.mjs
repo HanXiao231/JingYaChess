@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
 );
 const dir = fs.mkdtempSync(path.resolve(".build/lesson-"));
 process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
@@ -59,7 +59,7 @@ try {
     );
   await p.waitForSelector("#board .piece");
   await click(".empty button");
-  await p.waitForSelector(".branch");
+  await p.waitForSelector(".variation summary");
   await key("ArrowRight");
   await key("ArrowRight");
   await key("ArrowRight");
@@ -107,7 +107,7 @@ try {
   assert.match(saved, /\[%csl Gd5\]/);
   await click("#new");
   await click("#open");
-  await p.waitForSelector(".branch");
+  await p.waitForSelector(".variation summary");
   await key("Control+r");
   assert.equal(await fen(), original);
   assert.ok(await inked("ink"));
