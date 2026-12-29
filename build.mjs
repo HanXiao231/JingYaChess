@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 import { rcedit } from "rcedit";
 import { mark } from "./src/pieces.mjs";
-const dest = "release/棋境";
+const dest = "release/棋境-0.2.0";
 const out = dest + "/resources/app";
 if (process.argv.includes("--dist")) {
   fs.cpSync(".build/electron", dest, {
@@ -15,6 +15,7 @@ if (process.argv.includes("--dist")) {
 }
 fs.mkdirSync(out, { recursive: true });
 fs.copyFileSync("src/index.html", out + "/index.html");
+fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
 for (const f of ["main.cjs", "preload.cjs"]) fs.copyFileSync(f, out + "/" + f);
 fs.writeFileSync(
@@ -23,7 +24,7 @@ fs.writeFileSync(
     name: "chessrealm",
     productName: "棋境",
     main: "main.cjs",
-    version: "0.1.0",
+    version: "0.2.0",
   }),
 );
 await build({
@@ -48,8 +49,8 @@ if (process.argv.includes("--dist")) {
       OriginalFilename: "棋境.exe",
       CompanyName: "ChessRealm",
     },
-    "product-version": "0.1.0",
-    "file-version": "0.1.0",
+    "product-version": "0.2.0",
+    "file-version": "0.2.0",
   });
 }
 fs.cpSync("examples", dest + "/示例棋谱", { recursive: true });

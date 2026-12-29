@@ -87,6 +87,7 @@ export function dialog(title, html, options = [], setup = null) {
         () => {
           value = typeof result === "function" ? result() : result;
           d.close();
+          resolve(value);
         },
         cls,
       );
@@ -96,7 +97,9 @@ export function dialog(title, html, options = [], setup = null) {
       }
       $("actions").append(b);
     }
-    d.onclose = () => resolve(value);
+    d.onclose = () => {
+      if (!d.open) resolve(value);
+    };
     if (setup) setup();
     d.showModal();
     const input = d.querySelector("textarea,input[type=text]");

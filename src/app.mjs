@@ -1,3 +1,5 @@
+import { packPosition, unpackPosition } from "./lesson.mjs";
+import { classroom } from "./classroom.mjs";
 import { parsePiece, EMPTY_FEN } from "chessops/fen";
 import { parseSquare } from "chessops/util";
 import {
@@ -189,6 +191,7 @@ function paint(anim) {
   }
 }
 function render(anim) {
+  room.redraw();
   paint(anim);
   showPlayers();
   $("scores").hidden = !!draft;
@@ -378,6 +381,7 @@ async function attempt(from, to, dragging) {
   } else paint();
 }
 function setTool(value) {
+  if (room.art.mode !== "move") room.art.select("move");
   tool = value;
   selected = null;
   for (const b of document.querySelectorAll("[data-tool]"))
@@ -490,6 +494,8 @@ function syncEditor() {
   $("valid").textContent = v.reason
     ? v.reason + "。可自由演示或导出 FEN。"
     : "局面可用，可从这里开始新棋谱。";
+  if (room.teaching)
+    $("valid").textContent = v.reason || "自由演示中，可连续移动任一方棋子。";
   $("valid").classList.toggle("bad", !v.pos);
   $("apply").disabled = !v.pos;
   $("turn").value = draft.turn;
@@ -516,7 +522,7 @@ $("record").onclick = $("cancelEdit").onclick = async () => {
     (edited &&
       !(await ask(
         "返回原谱",
-        "放弃当前摆棋修改？可先导出 FEN 保存。",
+        "放弃当前摆棋修改？可先用 Ctrl+S 保存。",
         "返回原谱",
       )))
   )
@@ -546,15 +552,22 @@ $("apply").onclick = async () => {
     ))
   )
     return;
-  replace(new Study(v.pos));
+  const s = new Study(v.pos);
+  if (room.marked) {
+    s.root.lesson = room.draftData;
+    s.dirty = true;
+  }
+  if (room.teaching) return toast("请先退出课堂，再用摆棋新建棋谱");
+  replace(s);
 };
 function replace(s) {
   study = s;
   selected = draft = null;
+  room.art.resetPaper();
   edited = false;
   render();
 }
-const dirty = () => study.dirty || edited;
+const dirty = () => study.dirty || edited || room.protectedDirty;
 window.addEventListener("beforeunload", (e) => {
   if (dirty()) {
     e.preventDefault();
@@ -590,8 +603,25 @@ $("rename").onclick = async () => {
 async function load(text, ext = "") {
   try {
     const t = text.trim();
+    if (ext === ".crpos") {
+      const input = unpackPosition(t),
+        setup = readFen(input.fen);
+      if (
+        edited &&
+        !(await ask("导入标注局面", "将替换当前摆棋草稿。", "继续"))
+      )
+        return;
+      begin(setup);
+      room.loadDraft(input.layer);
+      toast("已恢复带标记的摆棋局面");
+      return;
+    }
+    if (room.teaching) {
+      toast("请先退出课堂演示");
+      return;
+    }
     if (!t) throw Error("请输入棋谱或局面");
-    if (t.length > 2000000) throw Error("请使用单盘棋谱");
+    if (t.length > 12 * 1024 * 1024) throw Error("请使用单盘棋谱");
     if (
       ext === ".fen" ||
       (ext !== ".pgn" && t.split(/\s/)[0].split("/").length === 8)
@@ -623,25 +653,38 @@ $("open").onclick = async () => {
     toast(e.message);
   }
 };
-async function save(asFen) {
+async function save(asFen, copyOnly = false, plain = false) {
+  const annotated = !!(draft && asFen && !plain && room.marked);
   try {
     const ok = await desk.save(
-      asFen ? "棋盘局面" : study.name,
-      asFen ? "fen" : "pgn",
-      asFen ? current() : study.pgn(),
+      (asFen ? "棋盘局面" : study.name) + (copyOnly ? "-课堂演示" : ""),
+      annotated ? "crpos" : asFen ? "fen" : "pgn",
+      annotated
+        ? packPosition(current(), room.draftData)
+        : asFen
+          ? current()
+          : study.pgn(),
+      copyOnly,
     );
     if (ok) {
-      if (!asFen) study.dirty = false;
-      if (draft) edited = false;
+      if (!asFen && !copyOnly) study.dirty = false;
+      if (draft && !copyOnly && (!plain || !room.marked)) edited = false;
       render();
-      toast(asFen ? "已保存当前局面 FEN" : "已保存棋谱与所有变例");
+      toast(
+        annotated
+          ? "已保存局面和标记 .crpos"
+          : asFen
+            ? "已保存当前局面 FEN（不含图层）"
+            : "已保存棋谱与所有变例",
+      );
+      return true;
     }
   } catch (e) {
     toast(e.message);
   }
 }
-$("save").onclick = () => save(!!draft);
-$("export").onclick = () => save(true);
+$("save").onclick = () => (room.teaching ? room.copyClass() : save(!!draft));
+$("export").onclick = () => save(true, false, true);
 $("copy").onclick = async () => {
   try {
     await desk.copy(current());
@@ -659,7 +702,11 @@ $("paste").onclick = async () => {
   if (text !== undefined) load(text);
 };
 window.onpaste = (e) => {
-  if (!$("modal").open && !e.target.matches("input:not([readonly]),textarea")) {
+  if (
+    !room.teaching &&
+    !$("modal").open &&
+    !e.target.matches("input:not([readonly]),textarea")
+  ) {
     e.preventDefault();
     load(e.clipboardData.getData("text"));
   }
@@ -671,53 +718,48 @@ $("settings").onclick = () =>
   });
 $("help").onclick = () =>
   dialog(
-    "棋境 · 0.1 试用版",
-    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时保存 FEN。第一阶段请手动保存。</p>",
+    "棋境 · 0.2 教学版",
+    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。请手动保存。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
     [["知道了", true, "primary"]],
   );
-window.onkeydown = (e) => {
-  if (
-    $("modal").open ||
-    drag ||
-    e.target.matches("input:not([readonly]),select,textarea")
-  )
-    return;
-  const k = e.key.toLowerCase();
-  if (e.ctrlKey) {
-    const id = { s: "save", o: "open", n: "new" }[k];
-    if (id) {
-      e.preventDefault();
-      $(id).click();
-    }
-    return;
-  }
-  if (k === "escape") {
+const room = classroom({
+  study: () => study,
+  draft: () => draft,
+  flip: () => flipped,
+  flipBoard,
+  setFlip: (v) => (flipped = v),
+  edited: () => edited,
+  dragging: () => !!drag,
+  draftChanged: () => (edited = true),
+  swap(s, d, e) {
+    study = s;
+    draft = d;
+    edited = e;
+    selected = null;
+    if (draft) setTool("move");
+    render();
+  },
+  deselect() {
+    stopDrag();
     selected = null;
     paint();
-  }
-  if (k === "f") flipBoard();
-  if (draft) return;
-  const id = {
-    arrowleft: "back",
-    arrowright: "next",
-    pageup: "back",
-    pagedown: "next",
-    home: "first",
-    end: "end",
-  }[k];
-  if (id) {
-    e.preventDefault();
-    $(id).click();
-  }
-  if (k === "arrowup" || k === "arrowdown") {
+  },
+  jump,
+  render,
+  save,
+  load,
+  branch(step) {
     const cs = study.at.parent?.children;
     if (cs?.length > 1)
-      jump(
-        cs[
-          (cs.indexOf(study.at) + (k === "arrowup" ? -1 : 1) + cs.length) %
-            cs.length
-        ],
-      );
-  }
-};
+      jump(cs[(cs.indexOf(study.at) + step + cs.length) % cs.length]);
+  },
+  free: () => {
+    begin(readFen(current()));
+    room.loadDraft(structuredClone(study.at.lesson || { shapes: [], ink: [] }));
+  },
+  returnStudy: async () => {
+    await $("cancelEdit").onclick();
+    return !draft;
+  },
+});
 render();

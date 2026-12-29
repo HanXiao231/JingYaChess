@@ -2,7 +2,9 @@ import { _electron as electron } from "playwright-core";
 import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
-const exe = path.resolve(process.env.CHESS_EXE || "release/棋境/棋境.exe");
+const exe = path.resolve(
+  process.env.CHESS_EXE || "release/棋境-0.2.0/棋境.exe",
+);
 const app = await electron.launch({ executablePath: exe, timeout: 20000 });
 let p;
 try {

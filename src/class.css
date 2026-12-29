@@ -1,0 +1,487 @@
+body {
+  --reserve: 65px;
+  --rx: 0px;
+  --ry: 0px;
+  --classHeight: 0px;
+  --space: var(--width);
+  --size: min(
+    calc(
+      100vh - var(--head) - var(--classHeight) - var(--ry) - 2 *
+        (var(--strip) + var(--pad))
+    ),
+    calc(100vw - 30px - var(--gap) - var(--space) - var(--rx))
+  );
+  --button: 36px;
+  --score: 16px;
+  --coord: 1.9cqw;
+}
+body[data-dock="left"],
+body[data-dock="right"] {
+  --rx: var(--reserve);
+}
+body[data-dock="bottom"],
+body[data-dock="top"] {
+  --ry: var(--reserve);
+}
+[data-dock="left"] main {
+  padding-left: var(--rx);
+}
+[data-dock="right"] main {
+  padding-right: var(--rx);
+}
+[data-dock="bottom"] main {
+  padding-bottom: var(--ry);
+}
+[data-dock="top"] main {
+  padding-top: var(--ry);
+}
+#boardFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+#boardFrame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  pointer-events: none;
+  z-index: 4;
+}
+#board .sq span {
+  font-size: var(--coord);
+}
+#boardFrame #ink {
+  z-index: 5;
+}
+#laser,
+#paper {
+  position: fixed;
+  left: 0;
+  top: var(--head);
+  width: 100vw;
+  height: calc(100vh - var(--head));
+  pointer-events: none;
+  z-index: 11;
+  touch-action: none;
+}
+#laser {
+  top: 0;
+  height: 100vh;
+  z-index: 14;
+}
+.hasPaper #paper,
+[data-tool="laser"] #paper {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+[data-tool]:not([data-tool="move"]) #board .sq {
+  cursor: crosshair;
+}
+[data-tool="eraser"] #board .sq,
+[data-tool="eraser"] #paper {
+  cursor: cell;
+}
+#dock,
+#popup,
+#classBar {
+  position: fixed;
+  z-index: 18;
+  border-radius: 14px;
+  background: #22272c;
+  border: 1px solid #3a4249;
+  box-shadow: 0 6px 22px #0003;
+  touch-action: manipulation;
+}
+#dock {
+  display: grid;
+  grid-template-columns: repeat(var(--steps), var(--button));
+  grid-auto-flow: row;
+  gap: 3px;
+  padding: 6px;
+}
+#dock.vertical {
+  grid-template-columns: none;
+  grid-template-rows: repeat(var(--steps), var(--button));
+  grid-auto-flow: column;
+}
+#dock button {
+  width: var(--button);
+  height: var(--button);
+  padding: 0;
+  border-radius: 9px;
+  position: relative;
+}
+#dock button:not(.on) {
+  color: #ced5dc;
+}
+#dock button svg {
+  width: calc(var(--button) * 0.51);
+  height: calc(var(--button) * 0.51);
+  stroke-width: 1.8;
+}
+#dock button.on {
+  background: #8fe0b0;
+  color: #16382c;
+}
+#dock #handle {
+  color: #838f98;
+  cursor: grab;
+  touch-action: none;
+}
+#dock.fold button:not(#moreTools) {
+  display: none;
+}
+#dock #swatch:before {
+  content: "";
+  display: block;
+  background: var(--paint);
+  width: 49%;
+  height: 49%;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #24292e,
+    0 0 0 3px #77818a;
+}
+#dock #swatch:after {
+  content: "";
+  border: 3px solid transparent;
+  border-bottom-color: #cad3dc;
+  border-right-color: #cad3dc;
+  position: absolute;
+  right: 7%;
+  bottom: 8%;
+}
+#dock #clearAll:hover {
+  color: #ff9e93;
+}
+#dock #t-paper.paperActive {
+  outline: 1px solid var(--mint);
+}
+#popup {
+  z-index: 21;
+  padding: 8px;
+  max-width: 330px;
+  min-width: 206px;
+  max-height: calc(100vh - 74px);
+  overflow: auto;
+  background: #272d32;
+  border-color: #444e54;
+}
+#popup > button {
+  width: 100%;
+  justify-content: start;
+  max-width: 290px;
+  overflow: hidden;
+  height: 39px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+#popup strong,
+#popup small {
+  display: block;
+  padding: 8px 11px;
+}
+#popup strong {
+  color: var(--mint);
+}
+#popup button svg,
+#classBar button svg,
+header button > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.85;
+}
+#popup .colors,
+.layerrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+}
+.layerrow button {
+  width: 35px;
+  padding: 4px;
+}
+.layerrow span {
+  min-width: 80px;
+  flex: 1;
+}
+#popup .colors button {
+  flex: 1;
+  height: 36px;
+}
+.slider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px;
+  font-size: 13px;
+}
+.slider input {
+  padding: 0;
+  width: 116px;
+}
+.slider span {
+  text-align: right;
+  width: 36px;
+  color: var(--mint);
+}
+#displayOptions .slider input {
+  width: 180px;
+}
+#sizes .chosen {
+  color: var(--mint);
+  background: var(--tint);
+}
+#keyTip {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--mint);
+  padding: 8px 0;
+}
+#keys button {
+  max-width: 158px;
+}
+#picturePreview {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  margin: 0 0 12px;
+}
+#picturePreview img {
+  width: 52%;
+}
+#picturePreview label {
+  display: block;
+  line-height: 2.2;
+}
+#caption {
+  margin: 5px 0 10px;
+}
+#teach {
+  color: #a3ebc1;
+  background: #2a4137;
+}
+#teach:hover {
+  background: #335542;
+}
+#lessonTools.flagged,
+#bookmarks.flagged {
+  color: var(--mint);
+}
+#moves .bookmarked:after {
+  content: "◆";
+  font-size: 10px;
+  color: var(--mint);
+}
+.line button {
+  font-size: var(--score);
+  height: auto;
+  min-height: 35px;
+}
+.branch button {
+  font-size: calc(var(--score) * 0.9);
+  height: auto;
+  min-height: 32px;
+}
+aside {
+  position: relative;
+}
+#widthGrip {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -16px;
+  width: 15px;
+  cursor: ew-resize;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+#widthGrip:before {
+  content: "";
+  background: #48535b;
+  width: 4px;
+  height: 48px;
+  border-radius: 4px;
+}
+#widthGrip:hover:before {
+  background: var(--mint);
+}
+.teaching #widthGrip {
+  display: flex;
+}
+.teaching {
+  --head: 0px;
+  --strip: 36px;
+  --pad: 7px;
+  --gap: 26px;
+  --classHeight: calc(max(var(--button), 40px) + 24px);
+}
+.teaching header,
+.teaching .fen,
+.teaching .tabs,
+.teaching #rename b,
+.teaching nav,
+.teaching .empty button,
+.teaching .player button:not(.claim) {
+  display: none;
+}
+.teaching #rename {
+  opacity: 1;
+}
+.teaching #classBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px;
+  max-width: calc(100% - var(--rx) - 8px);
+  white-space: nowrap;
+  overflow: auto;
+}
+.teaching[data-dock="bottom"] #classBar {
+  bottom: calc(var(--ry) + 4px);
+}
+.teaching[data-dock="left"] #classBar {
+  left: calc(50% + var(--rx) / 2);
+}
+.teaching[data-dock="right"] #classBar {
+  left: calc(50% - var(--rx) / 2);
+}
+#classBar button {
+  height: max(38px, var(--button));
+  min-width: var(--button);
+  font-size: clamp(14px, 1.1vw, 19px);
+}
+#classBar button svg {
+  height: max(18px, calc(0.45 * var(--button)));
+  width: max(18px, calc(0.45 * var(--button)));
+}
+#classBar #exitClass {
+  color: #b6c0c8;
+}
+#classState {
+  margin: 0 6px;
+}
+.teaching main {
+  height: calc(100vh - var(--classHeight));
+}
+.teaching[data-layout="pure"] {
+  --space: 0px;
+  --gap: 0px;
+  --strip: 0px;
+}
+.teaching[data-layout="pure"] aside,
+.teaching[data-layout="pure"] .player {
+  display: none;
+}
+.teaching[data-layout="text"] #scores,
+.teaching[data-layout="text"] #editor {
+  display: none;
+}
+.teaching aside {
+  height: var(--size);
+}
+#handout {
+  height: 100%;
+  overflow: auto;
+  padding: clamp(17px, 1.8vw, 32px);
+  font-size: var(--text);
+  overflow-wrap: anywhere;
+}
+#lessonName {
+  font-size: 1.16em;
+  color: var(--mint);
+  margin: 0 0 1em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.65em;
+}
+#lessonText {
+  line-height: 1.85;
+  white-space: pre-wrap;
+  user-select: text;
+}
+#toast {
+  z-index: 23;
+}
+.teaching #toast {
+  top: 0;
+}
+@media (max-width: 1150px) {
+  header .brand {
+    display: none;
+  }
+  header button {
+    padding: 0 7px;
+  }
+  header {
+    padding-left: 12px;
+    gap: 1px;
+  }
+  header i {
+    margin: 0 5px;
+  }
+}
+@media (max-width: 985px) {
+  header button {
+    font-size: 13px;
+    padding: 0 5px;
+  }
+  #picture,
+  #lessonTools,
+  #settings {
+    font-size: 0;
+    gap: 0;
+  }
+  header i {
+    margin: 0 4px;
+  }
+  #classState {
+    display: none;
+  }
+  #classBar button {
+    padding: 0 6px;
+  }
+}
+@media (max-height: 680px) {
+  #dock {
+    padding: 4px;
+  }
+  #content {
+    max-height: 60vh;
+  }
+}
+@media (max-width: 1200px) {
+  header .brand {
+    display: none;
+  }
+}
+#classBar {
+  scrollbar-width: thin;
+}
+@media (max-width: 1050px) {
+  .teaching #classBar {
+    justify-content: flex-start;
+  }
+  #classBar button {
+    min-width: 42px;
+  }
+  .teaching #classState {
+    display: none;
+  }
+}
+#popup .layerrow button svg {
+  width: 17px;
+  height: 17px;
+}

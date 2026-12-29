@@ -7,6 +7,7 @@ const {
   session,
   screen,
   clipboard,
+  nativeImage,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -55,24 +56,55 @@ app.whenReady().then(() => {
     });
     if (i === 1) e.preventDefault();
   });
+  ipcMain.handle("fullscreen", (_, value) => {
+    win.setFullScreen(!!value);
+  });
+  ipcMain.handle("picture", async (_, url, copy) => {
+    if (
+      typeof url !== "string" ||
+      !url.startsWith("data:image/png;base64,") ||
+      url.length > 50000000
+    )
+      throw Error("无效的图片");
+    const img = nativeImage.createFromDataURL(url);
+    if (img.isEmpty()) throw Error("生成图片失败");
+    if (copy) {
+      clipboard.writeImage(img);
+      return true;
+    }
+    const out = await dialog.showSaveDialog(win, {
+      defaultPath: "棋境-局面图.png",
+      filters: [{ name: "PNG", extensions: ["png"] }],
+    });
+    if (out.canceled) return false;
+    if (!out.filePath.toLowerCase().endsWith(".png"))
+      throw Error("请保留 .png 扩展名");
+    fs.writeFileSync(out.filePath, img.toPNG());
+    return true;
+  });
+  let sourceFile = "";
   ipcMain.handle("copy", (_, text) => clipboard.writeText(String(text)));
   ipcMain.handle("open", async () => {
     const r = await dialog.showOpenDialog(win, {
       properties: ["openFile"],
-      filters: [{ name: "棋谱与局面", extensions: ["pgn", "fen", "txt"] }],
+      filters: [
+        { name: "棋谱与局面", extensions: ["pgn", "fen", "crpos", "txt"] },
+      ],
     });
     if (r.canceled) return null;
     const file = r.filePaths[0];
-    if (fs.statSync(file).size > 2 * 1024 * 1024)
-      throw Error("请打开 2 MB 以内的单盘棋谱");
+    if (fs.statSync(file).size > 12 * 1024 * 1024)
+      throw Error("请打开 12 MB 以内的单盘棋谱");
     const bytes = fs.readFileSync(file);
     let text = bytes.toString("utf8");
     if (text.includes("\ufffd"))
       text = new TextDecoder("gb18030").decode(bytes);
+    sourceFile = path.resolve(file).toLowerCase();
     return { text, ext: path.extname(file).toLowerCase() };
   });
-  ipcMain.handle("save", async (_, name, ext, text) => {
-    if (!["pgn", "fen"].includes(ext) || typeof text !== "string") return false;
+  ipcMain.handle("save", async (_, name, ext, text, copyOnly) => {
+    if (!["pgn", "fen", "crpos"].includes(ext) || typeof text !== "string")
+      return false;
     const r = await dialog.showSaveDialog(win, {
       defaultPath:
         name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 70) + "." + ext,
@@ -81,7 +113,13 @@ app.whenReady().then(() => {
     if (r.canceled) return false;
     if (!r.filePath.toLowerCase().endsWith("." + ext))
       throw Error("请保留文件扩展名 ." + ext);
+    const target = path.resolve(r.filePath).toLowerCase();
+    if (copyOnly && (target === sourceFile || fs.existsSync(r.filePath)))
+      throw Error("课堂另存请使用新文件名，避免覆盖原谱");
+    if (Buffer.byteLength(text) > 12 * 1024 * 1024)
+      throw Error("文件超过 12 MB，请减少手写内容后再保存");
     fs.writeFileSync(r.filePath, text, "utf8");
+    if (!copyOnly && ext === "pgn") sourceFile = target;
     return true;
   });
   win.loadFile(path.join(__dirname, "index.html"));

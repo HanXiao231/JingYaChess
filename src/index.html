@@ -6,24 +6,26 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data:"
     />
-    <title>棋境 · 国际象棋教学</title>
+    <title>棋境 0.2 · 国际象棋教学</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="class.css" />
   </head>
   <body>
     <header>
       <div id="logo"></div>
-      <strong>棋境</strong><span class="brand">ChessRealm</span><i></i>
+      <strong>棋境</strong><span class="brand">ChessRealm 0.2</span><i></i>
       <button id="new" title="新建棋局  Ctrl+N">
         <b data-i="Plus"></b>新建
       </button>
-      <button id="open" title="打开 PGN 或 FEN  Ctrl+O">
+      <button id="open" title="打开 PGN、FEN 或 CRPOS  Ctrl+O">
         <b data-i="FolderOpen"></b>打开
       </button>
       <button id="save" title="另存到本地  Ctrl+S">
         <b data-i="Save"></b>保存
       </button>
       <div class="grow"></div>
-      <button id="help" title="使用帮助"><b data-i="CircleHelp"></b></button>
+      <button id="picture">导出图片</button><button id="teach">全屏教学</button
+      ><button id="help" title="使用帮助"><b data-i="CircleHelp"></b></button>
       <button id="settings" title="棋盘设置">
         <b data-i="Settings2"></b>设置</button
       ><i></i>
@@ -31,7 +33,10 @@
     <main>
       <section id="stage">
         <div class="player" id="north"></div>
-        <div id="board" aria-label="国际象棋棋盘"></div>
+        <div id="boardFrame">
+          <div id="board" aria-label="国际象棋棋盘"></div>
+          <canvas id="shapes"></canvas><canvas id="ink"></canvas>
+        </div>
         <div class="player" id="south"></div>
       </section>
       <aside>
@@ -40,6 +45,10 @@
             <button id="record"><b data-i="List"></b>棋谱</button
             ><button id="edit"><b data-i="ChessRook"></b>摆棋</button>
           </div>
+          <section id="handout" hidden>
+            <h2 id="lessonName"></h2>
+            <div id="lessonText"></div>
+          </section>
           <section id="scores">
             <div class="topline">
               <button id="rename" title="编辑棋局名称">
@@ -108,8 +117,13 @@
             ><button id="export"><b data-i="Download"></b>导出局面</button>
           </div>
         </div>
+        <div id="widthGrip"></div>
       </aside>
     </main>
+    <section id="classBar" hidden></section>
+    <canvas id="paper"></canvas><canvas id="laser"></canvas>
+    <div id="dock"></div>
+    <div id="popup" hidden></div>
     <dialog id="modal">
       <div class="row">
         <strong id="title"></strong>

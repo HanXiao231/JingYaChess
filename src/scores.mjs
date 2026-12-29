@@ -37,9 +37,11 @@ export function drawScores(s, jump, demo, redraw) {
             (c.parent.pos.turn === "white" ? "." : "..."),
         ),
       );
+    if (c.lesson?.bookmark) b.classList.add("bookmarked");
     b.title = (c.data.comments || []).join(" ") || "右键管理此步";
     b.oncontextmenu = async (e) => {
       e.preventDefault();
+      if (document.body.classList.contains("teaching")) return;
       const isSide = c.parent.children[0] !== c;
       const a = await dialog(
         "管理棋步 · " + san,

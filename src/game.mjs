@@ -1,3 +1,4 @@
+import { pack, unpack } from "./lesson.mjs";
 import {
   Chess,
   castlingSide,
@@ -194,7 +195,24 @@ export class Study {
       headers.delete("SetUp");
       headers.delete("FEN");
     }
-    return makePgn({ headers, moves: this.root, comments: this.comments });
+    const moves = { children: [] },
+      todo = [[this.root, moves]];
+    while (todo.length) {
+      const [n, target] = todo.pop();
+      for (const c of n.children) {
+        const copy = {
+          data: { ...c.data, comments: pack(c.data.comments, c.lesson) },
+          children: [],
+        };
+        target.children.push(copy);
+        todo.push([c, copy]);
+      }
+    }
+    return makePgn({
+      headers,
+      moves,
+      comments: pack(this.comments, this.root.lesson),
+    });
   }
   static load(text) {
     const games = parsePgn(text.trim());
@@ -216,6 +234,7 @@ export class Study {
     )
       throw Error("没有识别到有效走法");
     const study = new Study(pos, headers, comments);
+    study.comments = unpack(study.root, comments);
     const todo = [[moves, study.root]];
     let count = 0;
     while (todo.length) {
@@ -226,7 +245,9 @@ export class Study {
         const m = parseSan(n.pos, c.data.san);
         if (!m)
           throw Error("第 " + n.pos.fullmoves + " 回合无法识别 " + c.data.san);
-        todo.push([c, add(n, m, c.data)]);
+        const next = add(n, m, c.data);
+        next.data.comments = unpack(next, c.data.comments);
+        todo.push([c, next]);
       }
     }
     study.mainEnd = study.root;
