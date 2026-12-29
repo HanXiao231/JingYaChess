@@ -27,7 +27,7 @@ git status
 git diff -- 使用说明.md
 git add -- 使用说明.md
 git diff --cached
-git commit -m "补充课堂操作说明"
+git commit -m "Document classroom controls"
 git push origin main
 ```
 
@@ -44,4 +44,4 @@ git push origin main
 
 ## 双语发布规范
 
-仓库简介、README 和每次 Release 均先简体中文，后英文。每版先写本版变化、下载文件名、安装或迁移步骤、已知限制，再以「## English」附对应说明。保持版本号、文件名、校验值和链接一致。发布前核对实际可用语言。
+仓库简介、README 和每次 Release 的标题及正文均先英文，后简体中文。每版先用英文写本版变化、下载文件名、安装或迁移步骤、已知限制，再以「## 简体中文」附对应说明。源码注释和 Git 提交说明使用英文。保持版本号、文件名、校验值和链接一致。发布前核对实际可用语言。

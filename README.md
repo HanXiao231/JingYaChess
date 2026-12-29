@@ -1,44 +1,6 @@
-# 静雅棋境 · Windows x64
+# JingYaChess · Windows x64
 
-静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，后续版本计划加入英文切换。
-
-[English](#english)
-
-[下载 Windows 版](https://github.com/HanXiao231/JingYaChess/releases) · [GitHub 入门](docs/08-GitHub使用指南.md) · [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
-
-离线教学版为 0.7.1。启动 release/静雅棋境-0.7.1/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
-
-## 从源码构建
-
-在 Windows x64 的项目目录使用 PowerShell、Node.js 26 和 npm。首次安装依赖和获取构建运行时需要联网，生成的软件离线运行。
-
-```powershell
-npm.cmd ci
-.\prepare.ps1
-npm.cmd test
-npm.cmd run dist
-npm.cmd run smoke
-npm.cmd run check-release
-```
-
-prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。如果目标已包含用户数据，构建脚本会中止，请改用新的版本目录。窗口测试包含 smoke、classroom、input、books、engine、review、scan 七个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
-
-## 依赖
-
-规则和 PGN 库 chessops 0.15.2（Niklas Fiekas，GPL-3.0-or-later）。项目按同一许可组织，见 LICENSE。图标 Lucide，Result 来自 @badrap/result，第三方许可随发行包保留。棋子为本项目 SVG 绘制。对应上游源码可通过 package-lock.json 获取。
-富文本输入使用 DOMPurify 清理。教学场景请优先打开 examples/静雅课堂-意大利开局三讲.jyq。
-
-实时分析使用独立 UCI 进程 Stockfish 19，Windows x64 universal，GPLv3，原版源码和许可证随发行目录 engine 分发。构建脚本从 official-stockfish/Stockfish 的 sf_19 获取，校验 SHA256。开局表来自 https://github.com/lichess-org/chess-openings ，CC0，版本见 openings/revision.txt。all.tsv 是按顺序拼接的 a 至 e 五份表。
-
-截图识别内置资源 model/board.json 由 node build-model.mjs 使用项目原创 SVG 生成。src/symbols.mjs 在本机从已安装的 Segoe UI Symbol 提取临时特征，无字体文件随包分发。测试中的桌面和系统剪贴板输入为隔离替身，避免读取真实私人内容。识别采用特征模板匹配，未训练云端模型。
-
-完整 Windows ZIP 解压验证后，可用 pwsh -File pack-extras.ps1 生成独立引擎包、识别资源包、源码和 SHA256 清单。资源包的 engine 或 model 文件夹应与静雅棋境.exe 同级。
-
-样式档案见 model/来源说明.txt。开局转置表由 node openings/build-index.mjs 从本地 all.tsv 重建。
-
-## English
-
-### JingYaChess for Windows x64
+[Download for Windows](https://github.com/HanXiao231/JingYaChess/releases/latest) · [All releases](https://github.com/HanXiao231/JingYaChess/releases) · [简体中文](#简体中文)
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
@@ -72,3 +34,45 @@ Close the app before packaging. Use a clean output folder. Run UI tests only on 
 JingYaChess uses [GPL-3.0-or-later](LICENSE). Dependencies include chessops for rules and PGN, Lucide for icons, DOMPurify for rich text and @badrap/result for result handling. Stockfish 19 runs as a separate UCI process with its source and license in the engine folder. Opening data comes from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) under CC0. See `openings/revision.txt` for the revision.
 
 Screenshot recognition uses local templates generated from original SVG pieces and features extracted locally from Segoe UI Symbol. No font files are redistributed. See `model/来源说明.txt` for the style references.
+
+---
+
+## 简体中文
+
+### 静雅棋境 · Windows x64
+
+静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，后续版本计划加入英文切换。
+
+[English](#top)
+
+[下载 Windows 版](https://github.com/HanXiao231/JingYaChess/releases) · [GitHub 入门](docs/08-GitHub使用指南.md) · [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
+
+离线教学版为 0.7.1。启动 release/静雅棋境-0.7.1/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
+
+### 从源码构建
+
+在 Windows x64 的项目目录使用 PowerShell、Node.js 26 和 npm。首次安装依赖和获取构建运行时需要联网，生成的软件离线运行。
+
+```powershell
+npm.cmd ci
+.\prepare.ps1
+npm.cmd test
+npm.cmd run dist
+npm.cmd run smoke
+npm.cmd run check-release
+```
+
+prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。如果目标已包含用户数据，构建脚本会中止，请改用新的版本目录。窗口测试包含 smoke、classroom、input、books、engine、review、scan 七个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
+
+### 依赖
+
+规则和 PGN 库 chessops 0.15.2（Niklas Fiekas，GPL-3.0-or-later）。项目按同一许可组织，见 LICENSE。图标 Lucide，Result 来自 @badrap/result，第三方许可随发行包保留。棋子为本项目 SVG 绘制。对应上游源码可通过 package-lock.json 获取。
+富文本输入使用 DOMPurify 清理。教学场景请优先打开 examples/静雅课堂-意大利开局三讲.jyq。
+
+实时分析使用独立 UCI 进程 Stockfish 19，Windows x64 universal，GPLv3，原版源码和许可证随发行目录 engine 分发。构建脚本从 official-stockfish/Stockfish 的 sf_19 获取，校验 SHA256。开局表来自 https://github.com/lichess-org/chess-openings ，CC0，版本见 openings/revision.txt。all.tsv 是按顺序拼接的 a 至 e 五份表。
+
+截图识别内置资源 model/board.json 由 node build-model.mjs 使用项目原创 SVG 生成。src/symbols.mjs 在本机从已安装的 Segoe UI Symbol 提取临时特征，无字体文件随包分发。测试中的桌面和系统剪贴板输入为隔离替身，避免读取真实私人内容。识别采用特征模板匹配，未训练云端模型。
+
+完整 Windows ZIP 解压验证后，可用 pwsh -File pack-extras.ps1 生成独立引擎包、识别资源包、源码和 SHA256 清单。资源包的 engine 或 model 文件夹应与静雅棋境.exe 同级。
+
+样式档案见 model/来源说明.txt。开局转置表由 node openings/build-index.mjs 从本地 all.tsv 重建。
