@@ -132,6 +132,7 @@ app.whenReady().then(() => {
     return true;
   });
   require("./storage.cjs")(win, root);
+  require("./engine.cjs").attach(win,app,ipcMain,dialog);
   win.loadFile(path.join(__dirname, "index.html"));
 });
 app.on("window-all-closed", () => app.quit());

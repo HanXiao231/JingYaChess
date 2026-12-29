@@ -1,0 +1,178 @@
+#boardFrame #engineArrows {
+  z-index: 3;
+}
+#evaluation {
+  position: absolute;
+  left: -16px;
+  top: 0;
+  width: 10px;
+  height: 100%;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #2c343c;
+  border: 1px solid #465058;
+  display: flex;
+  flex-direction: column-reverse;
+  pointer-events: none;
+}
+#evaluation.reverse {
+  flex-direction: column;
+}
+#evaluation div {
+  background: #f4f5ef;
+  transition: height 0.24s;
+}
+.teaching #evaluation,
+.teaching #engineArrows,
+.teaching #enginePanel,
+.teaching #engineTab {
+  display: none;
+}
+#engineTab.enabled {
+  background: #2c473b;
+  color: var(--mint);
+}
+#enginePanel {
+  padding: 9px 12px;
+  gap: 6px;
+  max-height: 50%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+#enginePanel .row {
+  gap: 5px;
+}
+#enginePanel button {
+  height: 30px;
+  font-size: 13px;
+  padding: 0 7px;
+}
+#enginePanel .row button {
+  flex: 1;
+}
+#enginePanel .row #engineGear {
+  flex: 0 0 auto;
+}
+#enginePanel #engineLabel {
+  font-size: 13px;
+  color: var(--mint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#enginePanel #engineValue {
+  font-size: 19px;
+  font-family: Consolas;
+}
+#enginePanel .pv {
+  display: flex;
+  gap: 4px;
+  margin: 3px 0;
+}
+#enginePanel .pv button:first-child {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: #191e22;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#enginePanel .pv b {
+  display: inline-block;
+  min-width: 54px;
+  color: var(--mint);
+  font-family: Consolas;
+}
+#enginePanel .pv button:hover {
+  background: #35413f;
+}
+#enginePanel #engineLabel:empty {
+  display: none;
+}
+#engineOptions input[type="number"] {
+  width: 87px;
+}
+#engineOptions .row {
+  min-height: 37px;
+}
+#engineOptions .checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 0;
+}
+#engineOptions small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#pvBoard {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1;
+  width: min(330px, 45vh);
+  margin: auto;
+}
+#pvBoard > div {
+  background: var(--light);
+  display: grid;
+}
+#pvBoard .dark {
+  background: var(--dark);
+}
+#pvBoard svg {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+#pvSteps {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+#pvSteps button {
+  height: 28px;
+}
+.player .taken {
+  display: flex;
+  gap: 0;
+  min-width: 0;
+  flex-shrink: 1;
+  align-items: center;
+  font-size: 13px;
+  overflow: hidden;
+}
+.taken svg {
+  width: 21px;
+  flex: none;
+  margin-left: -6px;
+  filter: drop-shadow(0 0 1px #d1d9dc);
+}
+.taken svg:first-child {
+  margin-left: 0;
+}
+.player #openingName {
+  max-width: 46%;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: #b2bcc7;
+}
+#openingName:hover {
+  color: var(--mint);
+}
+@media (max-height: 720px) {
+  #enginePanel {
+    gap: 3px;
+    padding: 5px 9px;
+  }
+  #enginePanel button {
+    height: 25px;
+  }
+  aside:has(#enginePanel:not([hidden])) .topline {
+    padding: 3px 9px;
+  }
+}

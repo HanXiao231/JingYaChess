@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desk", {
+  engine: (action, job) => ipcRenderer.invoke("engine", action, job),
+  onEngine: (fn) => ipcRenderer.on("engine-info", (_, e) => fn(e)),
   vault: (op, value) => ipcRenderer.invoke("vault", op, value),
   recovery: (text) => ipcRenderer.sendSync("recovery", text),
   open: () => ipcRenderer.invoke("open"),

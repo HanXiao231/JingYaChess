@@ -185,8 +185,8 @@ export class Study {
     this.dirty = true;
     this.updateResult();
   }
-  pgn() {
-    const headers = new Map(this.headers),
+  pgn(tags = this.headers) {
+    const headers = new Map(tags),
       start = fen(this.root.pos);
     if (start !== INITIAL_FEN) {
       headers.set("SetUp", "1");
