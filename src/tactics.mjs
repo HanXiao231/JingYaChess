@@ -1,3 +1,4 @@
+import { openEditor, esc } from "./puzzle-editor.mjs";
 import { piece } from "./pieces.mjs";
 import { $, prefs, dialog } from "./ui.mjs";
 import { isEnglish } from "./language.mjs";
@@ -26,7 +27,7 @@ const roles = {
   n: "knight",
   q: "queen",
 };
-function diagram(row, flip = false) {
+export function diagram(row, flip = false) {
   const cells = row.fen
     .split(" ")[0]
     .replaceAll("/", "")
@@ -58,6 +59,7 @@ function diagram(row, flip = false) {
 }
 const folderNames = {
   all: ["全部习题", "All puzzles"],
+  mine: ["我的习题", "My puzzles"],
   stars: ["我的收藏", "Favorites"],
   queen: ["后杀", "Queen mate"],
   rook: ["车杀", "Rook mate"],
@@ -85,7 +87,7 @@ const defaults = {
   reverse: false,
 };
 const key = "tactics-layout-" + screen.width + "x" + screen.height;
-export function mountTactics(pause, resume) {
+export function mountTactics(pause, resume, gameFen) {
   const root = $("tactics"),
     read = (k) => {
       try {
@@ -118,7 +120,10 @@ export function mountTactics(pause, resume) {
     localStorage.setItem("tactics-filter", JSON.stringify(q));
     localStorage.setItem("tactics-selection", String(sel));
   };
-  const title = (r) => t(...folderNames[r.category]),
+  const title = (r) =>
+      r.body
+        ? esc(JSON.parse(r.body).title || t("自编题", "Custom puzzle"))
+        : t(...folderNames[r.category]),
     turn = (r) =>
       r.side === "w"
         ? t("白方先走", "White to move")
@@ -166,7 +171,7 @@ export function mountTactics(pause, resume) {
       '<div class="detailHead"><b>' +
       id(r) +
       "</b><span>" +
-      t("一步杀", "Mate in one") +
+      (r.body ? t("自编题", "Custom puzzle") : t("一步杀", "Mate in one")) +
       "</span>" +
       button("favorite", t("收藏", "Favorite"), Star, r.star) +
       button(
@@ -175,6 +180,14 @@ export function mountTactics(pause, resume) {
         focus ? ChevronLeft : Presentation,
       ) +
       "</div>" +
+      (r.body
+        ? '<p class="stem">' +
+          esc(
+            JSON.parse(r.body).questions[0][isEnglish() ? "en" : "zh"] ||
+              JSON.parse(r.body).questions[0].zh,
+          ) +
+          "</p>"
+        : "") +
       diagram(r, flip) +
       '<div class="detailHead"><strong>' +
       turn(r) +
@@ -189,11 +202,24 @@ export function mountTactics(pause, resume) {
           ? t("收起答案", "Hide solution")
           : t("查看答案", "Show solution"),
       ) +
-      (reveal ? "<b>" + r.answer + " · " + title(r) + "</b>" : "") +
+      (reveal ? "<b>" + esc(r.answer) + " · " + title(r) + "</b>" : "") +
       "</div>" +
       (!focus
+        ? button(
+            "edit",
+            r.body
+              ? t("编辑习题", "Edit puzzle")
+              : t("复制为自编题", "Edit a copy"),
+          )
+        : "") +
+      (!focus
         ? "<small>" +
-          t("静雅棋境原创 · 入门示例库", "JingYaChess · Original starter set") +
+          (r.body
+            ? t("个人题库", "Personal library")
+            : t(
+                "静雅棋境原创 · 入门示例库",
+                "JingYaChess · Original starter set",
+              )) +
           "</small>"
         : "")
     );
@@ -218,7 +244,7 @@ export function mountTactics(pause, resume) {
       '</div><div class="caption meta">' +
       (show("topic") ? title(r) : "") +
       (show("source") ? " JingYaChess" : "") +
-      (show("answer") ? " " + r.answer : "") +
+      (show("answer") ? " " + esc(r.answer) : "") +
       "</div></button>"
     );
   }
@@ -288,6 +314,8 @@ export function mountTactics(pause, resume) {
         ? '<div class="folders"><small>' +
           t("本地题库", "LOCAL LIBRARY") +
           "</small>" +
+          button("create", t("＋ 新建习题", "+ New puzzle")) +
+          folder("mine") +
           folder("all") +
           folder("stars") +
           "<small>" +
@@ -530,6 +558,14 @@ export function mountTactics(pause, resume) {
     }
     const a = b.dataset.act;
     switch (a) {
+      case "create":
+      case "edit":
+        return openEditor(a === "edit" ? current() : null, gameFen, (id) => {
+          q = { category: "mine", number: String(id), side: "", page: 0 };
+          sel = id;
+          cfg.right = true;
+          fetchRows();
+        });
       case "retry":
         return fetchRows();
       case "clear":

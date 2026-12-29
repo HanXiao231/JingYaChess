@@ -48,6 +48,7 @@ fs.writeFileSync(
     version: version,
   }),
 );
+await build({entryPoints:["src/puzzle-core.mjs"],platform:"node",bundle:true,outfile:out+"/puzzle-core.cjs"});
 await build({
   entryPoints: ["src/app.mjs"],
   bundle: true,

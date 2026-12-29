@@ -1,4 +1,4 @@
-// The bundled catalog is immutable. Only personal flags belong in the user's database.
+// Personal versions and favorites never modify the packaged catalog.
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -29,6 +29,10 @@ function openCatalog(dir, file) {
       pathToFileURL(file).href + "?mode=ro",
     );
     db.prepare("SELECT id FROM base.puzzles LIMIT 1").get();
+    db.exec(`CREATE TABLE IF NOT EXISTS personal (id INTEGER PRIMARY KEY,rev INTEGER,body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS revisions (id INTEGER,rev INTEGER,body TEXT,PRIMARY KEY(id,rev));
+    CREATE TEMP VIEW catalog AS SELECT id,category,fen,answer,side,NULL body FROM base.puzzles UNION ALL
+      SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_extract(body,'$.side'),body FROM personal`);
   } catch (e) {
     db.close();
     throw e;
@@ -36,13 +40,56 @@ function openCatalog(dir, file) {
   return {
     copy: (dest) => db.prepare("VACUUM main INTO ?").run(dest),
     close: () => db.close(),
+    save(item) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const id =
+          item.id ??
+          db
+            .prepare("SELECT coalesce(max(id),1000000)+1 id FROM personal")
+            .get().id;
+        const prev = db.prepare("SELECT * FROM personal WHERE id=?").get(id);
+        if (item.id != null && (!prev || prev.rev !== item.rev))
+          throw Error("Version conflict");
+        if (prev)
+          db.prepare("INSERT INTO revisions VALUES(?,?,?)").run(
+            id,
+            prev.rev,
+            prev.body,
+          );
+        const row = {
+          ...item,
+          id,
+          rev: (prev?.rev || 0) + 1,
+          updated: new Date().toISOString(),
+        };
+        db.prepare("INSERT OR REPLACE INTO personal VALUES(?,?,?)").run(
+          id,
+          row.rev,
+          JSON.stringify(row),
+        );
+        db.exec("COMMIT");
+        return id;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    history(id) {
+      return db
+        .prepare(
+          "SELECT body FROM revisions WHERE id=? ORDER BY rev DESC LIMIT 20",
+        )
+        .all(id)
+        .map((r) => JSON.parse(r.body));
+    },
     query(q = {}) {
       let clauses = [],
         args = [];
       if (q.toggle !== undefined) {
         if (
           !Number.isSafeInteger(q.toggle) ||
-          !db.prepare("SELECT 1 FROM base.puzzles WHERE id=?").get(q.toggle)
+          !db.prepare("SELECT 1 FROM catalog WHERE id=?").get(q.toggle)
         )
           throw Error("Invalid puzzle");
         const removed = db
@@ -65,7 +112,7 @@ function openCatalog(dir, file) {
         args.push(Number(q.number) || -1);
       }
       const from =
-        " FROM base.puzzles p LEFT JOIN stars s ON s.id=p.id" +
+        " FROM catalog p LEFT JOIN stars s ON s.id=p.id" +
         (clauses.length ? " WHERE " + clauses.join(" AND ") : "");
       const total = db.prepare("SELECT count(*) n" + from).get(...args).n;
       const page = Math.min(
@@ -133,6 +180,9 @@ function register(ipc, app, data) {
     )
       throw Error("Missing user catalog");
     catalog ??= openCatalog(dir, file);
+    if (q.op === "save")
+      return catalog.save(require("./puzzle-core.cjs").makeRecord(q.item));
+    if (q.op === "history") return catalog.history(q.id);
     return { ...catalog.query(q), dir };
   });
   app.once("will-quit", () => catalog?.close());
