@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 import { rcedit } from "rcedit";
 import { mark } from "./src/pieces.mjs";
-const dest = "release/静雅棋境-0.4.0";
+const dest = "release/静雅棋境-0.4.1";
 const out = dest + "/resources/app";
 if (process.argv.includes("--dist")) {
   fs.cpSync(".build/sf19/stockfish", dest + "/engine", { recursive: true });
@@ -33,7 +33,7 @@ fs.writeFileSync(
     name: "jingya-chess",
     productName: "静雅棋境",
     main: "main.cjs",
-    version: "0.4.0",
+    version: "0.4.1",
   }),
 );
 await build({
@@ -58,8 +58,8 @@ if (process.argv.includes("--dist")) {
       OriginalFilename: "静雅棋境.exe",
       CompanyName: "ChessRealm",
     },
-    "product-version": "0.4.0",
-    "file-version": "0.4.0",
+    "product-version": "0.4.1",
+    "file-version": "0.4.1",
   });
 }
 fs.cpSync("examples", dest + "/示例棋谱", { recursive: true });

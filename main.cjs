@@ -110,7 +110,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("save", async (_, name, ext, text, copyOnly) => {
     if (
-      !["pgn", "fen", "crpos", "jyq"].includes(ext) ||
+      !["pgn", "fen", "crpos", "jyq", "txt"].includes(ext) ||
       typeof text !== "string"
     )
       return false;
@@ -132,7 +132,7 @@ app.whenReady().then(() => {
     return true;
   });
   require("./storage.cjs")(win, root);
-  require("./engine.cjs").attach(win,app,ipcMain,dialog);
+  require("./engine.cjs").attach(win, app, ipcMain, dialog);
   win.loadFile(path.join(__dirname, "index.html"));
 });
 app.on("window-all-closed", () => app.quit());

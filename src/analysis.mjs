@@ -1,3 +1,4 @@
+import { review } from "./review.mjs";
 import { $, el, btn, dialog, toast, prefs } from "./ui.mjs";
 import {
   captured,
@@ -311,7 +312,31 @@ export function analysis(api) {
         draw();
       });
   });
+  const reviews = review(api, {
+    claim() {
+      if (running) stop();
+      tab.disabled = true;
+    },
+    release() {
+      request = null;
+      serial++;
+      tab.disabled = reviews.active() || !!api.draft() || api.teaching();
+      desk.engine("stop");
+    },
+    search(job, handle) {
+      const id = ++serial;
+      request = { id, handle };
+      desk.engine("start", { ...cfg, ...job, id }).catch((error) => {
+        if (request?.id === id) handle({ error: error.message });
+      });
+    },
+  });
   function sync() {
+    reviews.sync();
+    if (reviews.active()) {
+      tab.disabled = true;
+      return;
+    }
     if (api.draft() || api.teaching()) {
       if (running) stop();
       tab.disabled = true;
@@ -431,7 +456,7 @@ export function analysis(api) {
   $("engineGear").onclick = options;
   tab.oncontextmenu = (e) => {
     e.preventDefault();
-    if (!api.teaching()) options();
+    if (!api.teaching() && !reviews.active()) options();
   };
   return {
     players,

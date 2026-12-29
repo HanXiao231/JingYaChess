@@ -176,3 +176,110 @@
     padding: 3px 9px;
   }
 }
+.tabs button {
+  padding: 0 3px;
+  gap: 4px;
+  white-space: nowrap;
+}
+#reviewTab {
+  color: var(--mint);
+}
+#reviewProgress {
+  padding: 6px 10px;
+  gap: 6px;
+  background: #182721;
+  flex: none;
+}
+#reviewProgress progress {
+  min-width: 0;
+  width: 45px;
+  flex: 1;
+  accent-color: var(--mint);
+}
+#reviewProgress button {
+  font-size: 13px;
+  padding: 0 6px;
+  height: 29px;
+}
+#reviewSetup input[type="number"] {
+  width: 84px;
+}
+#reviewSetup p {
+  color: var(--mint);
+  padding-top: 12px;
+}
+dialog:has(#reviewReport) {
+  width: min(820px, 94vw);
+}
+#reviewReport {
+  padding-right: 8px;
+  font-size: 14px;
+}
+#rvStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin: 8px 0;
+}
+#rvStats > div {
+  padding: 12px 15px;
+  background: #172325;
+  border: 1px solid #335048;
+  border-radius: 10px;
+  display: grid;
+  gap: 5px;
+}
+#rvStats strong {
+  color: var(--mint);
+  font-size: 16px;
+}
+#rvChart {
+  display: block;
+  width: 100%;
+  height: 90px;
+  background: #141a1f;
+  border-radius: 7px;
+  cursor: crosshair;
+  margin: 8px 0;
+}
+#reviewReport details {
+  margin: 9px 0;
+  color: #b7c9d3;
+  line-height: 1.65;
+}
+#reviewReport summary {
+  cursor: pointer;
+  color: var(--mint);
+}
+.rvRow {
+  display: grid;
+  grid-template-columns: 115px 1fr 148px;
+  align-items: start;
+  border-top: 1px solid #39414a;
+  gap: 12px;
+  padding: 12px 0;
+  line-height: 1.65;
+}
+.rvRow button {
+  background: #32423e;
+  color: var(--mint);
+}
+.rvRow.critical button {
+  color: #ffbd7d;
+  background: #443529;
+}
+.rvRow small {
+  color: #a3b3bd;
+}
+.rvRow select {
+  width: 100%;
+  font-size: 13px;
+}
+@media (max-width: 1020px) {
+  .tabs button {
+    font-size: 13px;
+  }
+  .tabs button svg {
+    display: none;
+  }
+}

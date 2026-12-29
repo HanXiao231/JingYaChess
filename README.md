@@ -2,7 +2,7 @@
 
 [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
 
-第四阶段实时分析版为 0.4.0。启动 release/静雅棋境-0.4.0/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
+第四阶段离线分析版为 0.4.1。启动 release/静雅棋境-0.4.1/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
 
 ## 从源码构建
 
@@ -16,7 +16,7 @@ npm.cmd run dist
 npm.cmd run smoke
 ```
 
-prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。窗口测试包含 smoke、classroom、input、books、engine 五个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
+prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。窗口测试包含 smoke、classroom、input、books、engine、review 六个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
 
 ## 依赖
 

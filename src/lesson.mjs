@@ -26,12 +26,15 @@ function encode(value) {
     bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(bin);
 }
-function decode(str) {
-  const raw = JSON.parse(
+function fromTag(str) {
+  return JSON.parse(
     new TextDecoder().decode(
       Uint8Array.from(atob(str), (c) => c.charCodeAt(0)),
     ),
   );
+}
+function decode(str) {
+  const raw = fromTag(str);
   const out = emptyLayer();
   if (!Array.isArray(raw.shapes) || !Array.isArray(raw.ink))
     throw Error("invalid layer");
@@ -64,7 +67,44 @@ function decode(str) {
   if (raw.start === true) out.start = true;
   return out;
 }
-export function pack(comments, data) {
+export const grades = [
+  "精彩",
+  "好棋",
+  "最佳",
+  "优秀",
+  "正常",
+  "可疑",
+  "失误",
+  "严重失误",
+  "错失机会",
+];
+function validReview(r) {
+  const score = (x) =>
+    x &&
+    ["mate", "cp"].includes(x.kind) &&
+    Number.isInteger(x.score) &&
+    Math.abs(x.score) <= 100000 &&
+    Number.isInteger(x.depth) &&
+    x.depth >= 0 &&
+    x.depth <= 512 &&
+    (x.gap === undefined || Number.isSafeInteger(x.gap)) &&
+    Array.isArray(x.pv) &&
+    x.pv.length <= 8 &&
+    x.pv.every((s) => typeof s === "string" && s.length <= 18) &&
+    [undefined, true].includes(x.terminal);
+  return (
+    r &&
+    score(r.before) &&
+    score(r.after) &&
+    r.before.pv.length &&
+    Number.isSafeInteger(r.run) &&
+    typeof r.engine === "string" &&
+    r.engine.length <= 100 &&
+    (r.manual === undefined || grades.includes(r.manual))
+  );
+}
+export function pack(comments, data, review) {
+  if (review) comments = [...(comments || []), "[%jy4 " + encode(review) + "]"];
   if (
     !data ||
     (!data.shapes.length &&
@@ -109,6 +149,17 @@ export function unpack(node, comments) {
   let own;
   for (let comment of comments) {
     comment = comment
+      .replace(/\[%jy4 ([A-Za-z0-9+/=]+)\]/g, (all, value) => {
+        if (node.parent && value.length <= 4096)
+          try {
+            const review = fromTag(value);
+            if (validReview(review)) {
+              node.review = review;
+              return "";
+            }
+          } catch {}
+        return all;
+      })
       .replace(/\[%cr2 ([A-Za-z0-9+/=]+)\]/g, (all, value) => {
         try {
           own = decode(value);

@@ -201,7 +201,10 @@ export class Study {
       const [n, target] = todo.pop();
       for (const c of n.children) {
         const copy = {
-          data: { ...c.data, comments: pack(c.data.comments, c.lesson) },
+          data: {
+            ...c.data,
+            comments: pack(c.data.comments, c.lesson, c.review),
+          },
           children: [],
         };
         target.children.push(copy);
