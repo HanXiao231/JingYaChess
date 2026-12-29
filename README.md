@@ -4,7 +4,7 @@
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
-**Interface language** — Version 0.7.1 uses Simplified Chinese. A future version will let you switch to English in Settings. Simplified Chinese will remain the default.
+**Interface language** — Version 0.7.1 uses Simplified Chinese. The **0.8.0 classroom preview** adds an offline library of 64 original mate-in-one puzzles. To try it, choose the 0.8.0 pre-release under [All releases](https://github.com/HanXiao231/JingYaChess/releases), extract it separately and open Tactics. Simplified Chinese is the default. Use Settings → Language for English. Some older tools and messages still use Chinese.
 
 ### Download and run
 
@@ -25,6 +25,7 @@ npm.cmd test
 npm.cmd run dist
 npm.cmd run smoke
 npm.cmd run check-release
+npm.cmd run check-tactics
 ```
 
 Close the app before packaging. Use a clean output folder. Run UI tests only on a disposable copy. Set `CHESS_EXE` to its executable path. Playwright drives the app with isolated test files under `.build`. After verifying the Windows archive, run `pwsh -File pack-extras.ps1` to produce separate resources, source and SHA256 checksums.
@@ -41,7 +42,7 @@ Screenshot recognition uses local templates generated from original SVG pieces a
 
 ### 静雅棋境 · Windows x64
 
-静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，后续版本计划加入英文切换。
+静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，0.8.0 教师预览版提供 64 道原创一步杀，可在「设置 → 语言」切换英文。部分旧工具和提示仍为中文。请在「全部版本」中选择预览版，单独解压，保留原目录。
 
 [English](#top)
 

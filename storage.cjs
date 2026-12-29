@@ -8,7 +8,7 @@ const atomic = (file, text) => {
   fs.writeFileSync(tmp, text, { encoding: "utf8", flush: true });
   fs.renameSync(tmp, file);
 };
-module.exports = (win, root) => {
+module.exports = (win, root,english=()=>false) => {
   const data = app.getPath("userData"),
     setting = path.join(data, "library-path.txt");
   let dir = fs.existsSync(setting)
@@ -66,7 +66,7 @@ module.exports = (win, root) => {
     if (op === "batch") return batch();
     if (op === "pgn") {
       const r = await dialog.showOpenDialog(win, {
-        filters: [{ name: "批量导入 PGN", extensions: ["pgn"] }],
+        filters: [{ name: english()?"PGN files":"批量导入 PGN", extensions: ["pgn"] }],
       });
       if (r.canceled) return;
       if (stream) await stream.return();
@@ -98,7 +98,7 @@ module.exports = (win, root) => {
     if (op === "backup") {
       const r = await dialog.showSaveDialog(win, {
         defaultPath: "静雅棋境-全库备份.jyb",
-        filters: [{ name: "全库备份", extensions: ["jyb"] }],
+        filters: [{ name: english()?"Library backup":"全库备份", extensions: ["jyb"] }],
       });
       if (!r.canceled && r.filePath.toLowerCase().endsWith(".jyb")) {
         atomic(r.filePath, value);
@@ -108,7 +108,7 @@ module.exports = (win, root) => {
     }
     if (op === "restore") {
       const r = await dialog.showOpenDialog(win, {
-        filters: [{ name: "全库备份", extensions: ["jyb"] }],
+        filters: [{ name: english()?"Library backup":"全库备份", extensions: ["jyb"] }],
       });
       if (!r.canceled) return fs.readFileSync(r.filePaths[0], "utf8");
       return;

@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import {tr} from "./language.mjs";
 import { $, el, btn, toast, dialog, ask } from "./ui.mjs";
 import { Study, fen, readFen, makeFen } from "./game.mjs";
 import {
@@ -134,7 +135,7 @@ export function books(api) {
   function info() {
     const b = current();
     $("chapters").textContent =
-      "章节 " + (b.index + 1) + " / " + b.chapters.length + " ▾";
+      tr("章节")+" " + (b.index + 1) + " / " + b.chapters.length + " ▾";
     $("chapters").title = chapter().name;
     $("classCh").textContent = b.index + 1 + " / " + b.chapters.length;
     $("classCh").title = chapter().name;
@@ -147,7 +148,7 @@ export function books(api) {
           : t.title;
       tab.append(
         btn(
-          (changed(t) ? "• " : "") + (title === "?" ? "未命名棋局" : title),
+          (changed(t) ? "• " : "") + (title === "?" ? tr("未命名棋局") : title),
           () => activate(n),
         ),
         btn("×", () => remove(n)),
@@ -501,8 +502,8 @@ export function books(api) {
           r.readAsDataURL(file);
         };
         $("format").append(
-          btn("图片", () => img.click()),
-          btn("局面图", async () =>
+          btn(tr("图片"), () => img.click()),
+          btn(tr("局面图"), async () =>
             command(
               "insertImage",
               await picture(d || n.pos, l, {
@@ -563,7 +564,8 @@ export function books(api) {
     }
   }
   window.addEventListener("unload", () => flush(true));
-  $("chapters").title = "章节目录";
+  $("chapters").title = tr("章节目录");
+  window.addEventListener("preferences",()=>{if(ready)info()});
   return {
     boot,
     trigger,

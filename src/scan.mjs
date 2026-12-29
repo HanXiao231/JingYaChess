@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import { printed, smooth } from "./printboard.mjs";
 import { match, profile, valid, augment } from "./profiles.mjs";
 import { symbols } from "./symbols.mjs";
@@ -69,6 +70,7 @@ export function scanner(api) {
     if (e.dataTransfer.types.includes("Files")) e.preventDefault();
   });
   window.addEventListener("drop", (e) => {
+    if(document.body.classList.contains("browsing")){e.preventDefault();return}
     if (!e.dataTransfer.files.length) return;
     e.preventDefault();
     const file = e.dataTransfer.files[0];
@@ -147,7 +149,7 @@ export function scanner(api) {
     }
     function controls() {
       $("scanDelete").hidden = !saved[+select().value];
-      $("scanDelete").textContent = "删除自存样式";
+      $("scanDelete").textContent = tr("删除自存样式");
       $("saveStyle").disabled = !samples.length;
       $("scanForget").disabled = !samples.length;
     }
@@ -417,7 +419,7 @@ export function scanner(api) {
           const b = $("scanDelete"),
             i = +select().value;
           if (!saved[i]) return;
-          if (b.textContent !== "确认删除") return (b.textContent = "确认删除");
+          if (b.textContent !== "确认删除") return (b.textContent = tr("确认删除"));
           if (!store(saved.filter((_, j) => j !== i))) return;
           options();
           analyze(box, true);

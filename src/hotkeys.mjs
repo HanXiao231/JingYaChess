@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import { $, dialog, el, btn, toast } from "./ui.mjs";
 const defaults = {
   teach: ["进出全屏教学", "F11"],
@@ -67,6 +68,7 @@ export function hotkeys(action, blocked) {
   const persist = () => localStorage.setItem("shortcuts2", JSON.stringify(map));
   let listening = null;
   window.onkeydown = (e) => {
+    if(document.body.classList.contains("browsing"))return;
     if (listening && $("modal").open) {
       e.preventDefault();
       const k = combo(e);
@@ -132,10 +134,10 @@ export function hotkeys(action, blocked) {
           const b = btn(map[id], () => {
             if (listening) listening.b.textContent = map[listening.id];
             listening = { b, id };
-            b.textContent = "请按键…";
+            b.textContent = tr("请按键…");
             $("keyTip").textContent = "正在设置「" + label + "」";
           });
-          row.append(el("span", "", label), b);
+          row.append(el("span", "", tr(label)), b);
           $("keys").append(row);
         }
       },

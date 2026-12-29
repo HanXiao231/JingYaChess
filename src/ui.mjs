@@ -1,3 +1,4 @@
+import {bindControls,languageOptions,setupLanguage,tr} from "./language.mjs";
 import {
   createElement,
   CircleHelp,
@@ -70,20 +71,20 @@ export function init() {
 let timer;
 export function toast(text) {
   clearTimeout(timer);
-  $("toast").textContent = text;
+  $("toast").textContent = tr(text);
   $("toast").hidden = false;
   timer = setTimeout(() => ($("toast").hidden = true), 3000);
 }
 export function dialog(title, html, options = [], setup = null) {
   return new Promise((resolve) => {
     const d = $("modal");
-    $("title").textContent = title;
-    $("content").innerHTML = html;
+    $("title").textContent = tr(title);
+    $("content").innerHTML = tr(html);
     $("actions").replaceChildren();
     let value;
     for (const [label, result, cls, svg] of options) {
       const b = btn(
-        label,
+        tr(label),
         () => {
           value = typeof result === "function" ? result() : result;
           d.close();
@@ -100,6 +101,7 @@ export function dialog(title, html, options = [], setup = null) {
     d.onclose = () => {
       if (!d.open) resolve(value);
     };
+    bindControls($("content"));
     if (setup) setup();
     d.showModal();
     const input = d.querySelector("textarea,input[type=text]");
@@ -159,7 +161,7 @@ export function colors() {
   } catch {}
 }
 export function settings(redraw) {
-  const html =
+  const html = languageOptions()+
     '<label class="row">界面主题<select id="appearance"><option value="dark">经典深色</option><option value="light">浅色</option><option value="navy">深蓝</option><option value="warm">暖色</option><option value="auto">跟随系统</option></select></label>' +
     '<strong>棋盘配色</strong><div id="themes"></div><div id="custom" hidden>浅格 <input type="color" id="light"> 深格 <input type="color" id="dark"></div>' +
     '<div class="row">棋子样式<select id="style"><option>经典</option><option>扁平</option><option>粗轮廓</option><option>卡通</option></select></div>' +
@@ -179,6 +181,7 @@ export function settings(redraw) {
       )
       .join("");
   dialog("棋盘设置", html, [["完成", true, "primary"]], () => {
+    setupLanguage(redraw);
     $("appearance").value = prefs.appearance;
     $("appearance").onchange = () => {
       prefs.appearance = $("appearance").value;
@@ -194,7 +197,7 @@ export function settings(redraw) {
       redraw();
     }
     themes.forEach(([name, a, b], i) => {
-      const item = btn(name, () => {
+      const item = btn(tr(name), () => {
         prefs.theme = i;
         update();
       });

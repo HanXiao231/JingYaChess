@@ -38,6 +38,7 @@ import {
 import { drawScores } from "./scores.mjs";
 import example from "../examples/意大利开局.pgn";
 
+import { tr,bindControls,applyLanguage,isEnglish } from "./language.mjs";
 init();
 $("logo").innerHTML = mark;
 colors();
@@ -67,9 +68,9 @@ function showPlayers() {
         : "自由教学 · 非标准局面"
       : "备课",
     flipped ? "黑方在下" : "白方在下",
-    "第 " + pos.fullmoves + " 回合",
+    isEnglish()?"Move "+pos.fullmoves:"第 " + pos.fullmoves + " 回合",
     (!draft && st.end) || (pos.turn === "white" ? "白方走" : "黑方走"),
-  ].join("　·　");
+  ].map(tr).join("　·　");
   for (const side of ["north", "south"]) {
     const player = $(side),
       white = (side === "south") !== flipped,
@@ -88,8 +89,8 @@ function showPlayers() {
         !draft && name && name !== "?"
           ? name.slice(0, 18)
           : white
-            ? "白方"
-            : "黑方",
+            ? tr("白方")
+            : tr("黑方"),
       ),
     );
     if (draft) {
@@ -101,7 +102,7 @@ function showPlayers() {
             validate(draft).pos ? "摆棋模式" : "自由教学 · 非标准局面",
           ),
         );
-      else player.append(el("span", "pill", "演示不改变原谱"));
+      else player.append(el("span", "pill", tr("演示不改变原谱")));
     } else if (color === study.at.pos.turn) {
       const label =
         st.end ||
@@ -132,15 +133,15 @@ function showPlayers() {
         );
       } else
         player.append(
-          el("span", st.check || st.end ? "pill warn" : "pill", label),
+          el("span", st.check || st.end ? "pill warn" : "pill", tr(label)),
         );
     }
     player.append(el("div", "grow"));
     if (side === "north") {
       const flip = btn("", flipBoard);
       flip.id = "flip";
-      flip.innerHTML = icon("FlipVertical2") + "翻转";
-      flip.title = "翻转棋盘  F";
+      flip.innerHTML = icon("FlipVertical2") + tr("翻转");
+      flip.title = tr("翻转棋盘  F");
       player.append(flip);
     } else {
       const sound = btn("", () => {
@@ -151,7 +152,7 @@ function showPlayers() {
       });
       sound.innerHTML =
         icon(prefs.sound ? "Volume2" : "VolumeX") +
-        (prefs.sound ? "音效开" : "音效关");
+        tr(prefs.sound ? "音效开" : "音效关");
       player.append(sound);
     }
   }
@@ -495,8 +496,8 @@ function syncEditor() {
     }
   });
   $("valid").textContent = v.reason
-    ? v.reason + "。可自由演示或导出 FEN。"
-    : "局面可用，可从这里开始新棋谱。";
+    ? tr(v.reason) + (isEnglish()?". Use for demonstration or export FEN.":"。可自由演示或导出 FEN。")
+    : tr("局面可用，可从这里开始新棋谱。");
   if (room.teaching)
     $("valid").textContent = v.reason || "自由演示中，可连续移动任一方棋子。";
   $("valid").classList.toggle("bad", !v.pos);
@@ -708,6 +709,7 @@ const scan = scanner({
   apply: (...args) => workspace.fromImage(...args),
 });
 window.addEventListener("paste", (e) => {
+  if(document.body.classList.contains("browsing"))return;
   if (scan.paste(e)) return;
   if (
     !room.teaching &&
@@ -725,8 +727,9 @@ $("settings").onclick = () =>
   });
 $("help").onclick = () =>
   dialog(
-    "静雅棋境 · 0.7.1 离线教学版",
-    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。完整教案请点「存入棋谱库」或 Ctrl+Shift+S。Ctrl+左右键切换章节。</p><p>右侧当前局面旁点击「截图识别」，也可直接粘贴或拖入棋盘图片，核对后在新标签打开。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
+    isEnglish()?"JingYaChess 0.8.0 · Offline teaching":"静雅棋境 · 0.8.0 离线教学版",
+    isEnglish()?"<p>Click or drag to move. Step through the main line with the arrow keys. Click a move in the list to explore a variation.</p><p>Ctrl+O opens a game. Ctrl+S saves a PGN or position. Ctrl+Shift+S exports the complete lesson. Use F11 to present.</p><p>In Tactics, click a card to preview and double-click to present. Use the star to save favorites. Escape returns to the library.</p>":
+    "<p>战术习题：单击预览，双击讲题，按 Esc 返回。可用星形按钮收藏，右上角调整布局或迁移收藏。</p><p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。完整教案请点「存入棋谱库」或 Ctrl+Shift+S。Ctrl+左右键切换章节。</p><p>右侧当前局面旁点击「截图识别」，也可直接粘贴或拖入棋盘图片，核对后在新标签打开。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
     [["知道了", true, "primary"]],
   );
 const room = classroom({
@@ -815,6 +818,9 @@ workspace = books({
     if (v.l) room.loadDraft(v.l);
   },
 });
+import { mountTactics } from "./tactics.mjs";
+bindControls(document,true);applyLanguage();
 workspace.boot();
+mountTactics(()=>{analyzer.pauseForTactics();},()=>render());
 document.addEventListener("pointerup", () => workspace.trigger());
 document.addEventListener("keyup", () => workspace.trigger());

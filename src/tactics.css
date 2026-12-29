@@ -1,0 +1,407 @@
+#shelf #gamesTab,
+#shelf #tacticsTab {
+  font-weight: 600;
+}
+#shelf #tacticsTab {
+  margin-right: 8px;
+}
+.browsing :is(main, #prepBar, #dock, #laser, #paper, #popup),
+.browsing #shelf > :not(#gamesTab, #tacticsTab),
+.browsing header :is(#lessonTools, #new, #open, #save, #teach, #picture),
+.hideTactics #tacticsTab {
+  display: none !important;
+}
+#tactics {
+  position: fixed;
+  inset: 95px 0 0;
+  display: flex;
+  flex-direction: column;
+  --accent: var(--mint);
+  --card: var(--surface);
+  --paper080: var(--bg);
+  --quiet: var(--muted);
+  --rule: var(--line);
+  background: var(--paper080);
+  font-size: var(--font);
+  color: var(--text);
+  color-scheme: inherit;
+}
+#tactics[data-skin="white"],
+#tactics[data-skin="warm"],
+#tactics[data-skin="green"] {
+  color-scheme: light;
+  --text: #183433;
+  --accent: #11604d;
+  --quiet: #4d6b65;
+  --card: #fff;
+  --rule: #d2dfdb;
+  --paper080: #f0f4f6;
+}
+#tactics[data-skin="warm"] {
+  --paper080: #efe5d5;
+  --card: #fff9ee;
+}
+#tactics[data-skin="green"] {
+  --paper080: #d3e3d7;
+  --card: #eef7ee;
+}
+#tactics:is(
+  [data-skin="dark"],
+  [data-skin="navy"],
+  [data-skin="contrast"],
+  [data-skin="custom"]
+) {
+  color-scheme: dark;
+  --card: #20272c;
+  --paper080: #13181c;
+  --rule: #3c4649;
+  --text: #fff;
+  --accent: #9be6b6;
+  --quiet: #c0cacf;
+}
+#tactics[data-skin="navy"] {
+  --card: #203652;
+  --paper080: #122435;
+}
+#tactics[data-skin="contrast"] {
+  --card: black;
+  --paper080: black;
+  --accent: #ffee34;
+  --rule: white;
+  --quiet: white;
+}
+#tactics[data-skin="custom"] {
+  --paper080: var(--custom);
+}
+#tactics :is(button, select, input) {
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+}
+#tactics button {
+  padding: 0 9px;
+  height: 2.35em;
+  gap: 6px;
+}
+#tactics :is(select, input) {
+  background: var(--paper080);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 4px 7px;
+}
+#tactics button:hover,
+#tactics .picked {
+  background: color-mix(in srgb, var(--accent) 13%, var(--card));
+  color: var(--accent);
+}
+#tactics .picked {
+  font-weight: 600;
+}
+#tactics svg:not(.diagram svg) {
+  width: 1.22em;
+  height: 1.22em;
+  stroke-width: 1.8;
+}
+.top080,
+.sub080,
+.detailHead,
+.pager,
+.solution,
+.caption,
+.work080 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.top080,
+.folders,
+#preview080 {
+  background: var(--card);
+  padding: 14px;
+}
+.top080 {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.top080 {
+  flex-wrap: wrap;
+}
+.browseHint {
+  margin-left: 10px;
+}
+@media (max-width: 1160px) {
+  .browseHint {
+    display: none;
+  }
+}
+.top080 strong {
+  font-size: 1.2em;
+}
+.top080 span {
+  font: 600 0.88em monospace;
+  color: var(--accent);
+  margin-left: 6px;
+}
+#find080 {
+  width: 6em;
+}
+.work080 {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  gap: 0;
+}
+.folders {
+  width: clamp(154px, 15vw, 238px);
+  border-right: 1px solid var(--rule);
+  overflow: auto;
+}
+#tactics small,
+.meta {
+  color: var(--quiet);
+  font-size: 0.86em;
+}
+.folders > small {
+  display: block;
+  padding: 18px 6px 9px;
+  letter-spacing: 1px;
+}
+#tactics .folders button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  height: 2.8em;
+  margin-bottom: 2px;
+  white-space: normal;
+  text-align: left;
+}
+.folders button small {
+  margin-left: auto;
+}
+.results {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sub080 {
+  padding: 12px 18px;
+  min-height: 50px;
+  flex-wrap: wrap;
+}
+.sub080 label {
+  font-size: 0.9em;
+}
+#tactics input[type="range"] {
+  padding: 0;
+  width: 85px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+#puzzles {
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(
+    var(--cols),
+    minmax(min(var(--min), 100%), 1fr)
+  );
+  overflow: auto;
+  align-content: start;
+  gap: 12px;
+  padding: 3px 16px 14px;
+  flex: 1;
+}
+#tactics .puzzle {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  height: auto;
+  padding: 9px;
+  border-radius: 10px;
+  text-align: left;
+  overflow: hidden;
+}
+#tactics .puzzle:hover {
+  border-color: var(--accent);
+}
+#tactics .puzzle.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.diagram {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  aspect-ratio: 1;
+  border-radius: 4px;
+  overflow: hidden;
+  width: 100%;
+  flex-shrink: 0;
+}
+.diagram .lt {
+  background: var(--light);
+}
+.diagram .dk {
+  background: var(--dark);
+}
+.diagram > div {
+  min-width: 0;
+  min-height: 0;
+}
+.diagram svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.caption {
+  font-size: 0.88em;
+  flex-wrap: wrap;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+  justify-content: space-between;
+}
+.caption:empty {
+  display: none;
+}
+.caption b,
+.detailHead b {
+  font-family: Consolas, monospace;
+  color: var(--accent);
+}
+#tactics:is(.large, .list) #puzzles {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+#tactics:is(.large, .list) .puzzle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 10px;
+}
+#tactics:is(.large, .list) .puzzle .diagram {
+  width: 55px;
+}
+#tactics:is(.large, .list) .caption {
+  margin: 0;
+}
+.pager,
+.solution {
+  justify-content: center;
+  padding: 6px;
+}
+#preview080 {
+  width: min(var(--detail), 31vw);
+  overflow: auto;
+  border-left: 1px solid var(--rule);
+  padding: 0 17px 16px;
+  text-align: center;
+}
+#tactics.large #preview080 {
+  width: min(51vw, calc(100vh - 266px), calc(100% - 375px));
+  min-width: 245px;
+}
+.detailHead {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+#tactics .solution button {
+  background: var(--accent);
+  color: var(--card);
+  font-weight: 600;
+}
+.solution b {
+  font-size: 1.1em;
+}
+.solution {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+#tactics.present .top080 {
+  display: none;
+}
+#tactics.present #preview080 {
+  width: min(92vw, calc(100vh - 276px));
+  min-width: 240px;
+  margin: auto;
+  padding: 0 14px;
+  border-radius: 12px;
+  max-height: 100%;
+}
+.fault {
+  grid-column: 1/-1;
+  margin: auto;
+  padding: 30px;
+  text-align: center;
+}
+#moveDb080 {
+  color: var(--mint);
+}
+.opts080 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.opts080 label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.opts080 input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 1050px) {
+  #shelf {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  #shelf button {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .folders {
+    padding: 6px;
+  }
+  #tactics #preview080 {
+    padding: 0 9px;
+  }
+  .top080 {
+    gap: 1px;
+    padding: 6px;
+  }
+  #tactics button {
+    padding: 0 5px;
+  }
+}
+html[lang="en"] #shelf button {
+  font-size: 12px;
+  padding: 0 6px;
+}
+html[lang="en"] .tabs button {
+  font-size: 12px;
+  padding: 0 6px;
+}
+html[lang="en"] header button {
+  font-size: 13px;
+  padding: 0 6px;
+}
+@media (max-width: 1080px) {
+  html[lang="en"] header button svg {
+    display: none;
+  }
+  html[lang="en"] :is(#help, #settings, #picture, #lessonTools) svg {
+    display: block;
+  }
+  html[lang="en"] #shelf button {
+    padding: 0 4px;
+  }
+}
+@media (max-width: 980px) {
+  html[lang="en"] header strong {
+    display: none;
+  }
+}

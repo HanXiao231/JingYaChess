@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import { $, el, btn, dialog, toast } from "./ui.mjs";
 import {
   scope,
@@ -18,9 +19,9 @@ import {
 } from "./analysis-core.mjs";
 export function review(api, channel) {
   let task = null;
-  const tab = btn("整盘", open);
+  const tab = btn(tr("整盘"), open);
   tab.id = "reviewTab";
-  tab.title = "整盘分析与报告";
+  tab.title = tr("整盘分析与报告");
   document.querySelector(".tabs").append(tab);
   const strip = el("div", "row");
   strip.id = "reviewProgress";
@@ -279,7 +280,7 @@ export function review(api, channel) {
                 r.move + " · " + r.grade + " · " + format(r.n.review.after);
             };
           }
-          $("rvExport").textContent = "导出 TXT";
+          $("rvExport").textContent = tr("导出 TXT");
           $("rvExport").title = "导出当前路线筛选下的全部已评走法";
           $("rvExport").onclick = async () => {
             try {
@@ -290,7 +291,7 @@ export function review(api, channel) {
                   report(study.name, rows),
                 )
               )
-                $("rvExport").textContent = "已导出";
+                $("rvExport").textContent = tr("已导出");
             } catch (e) {
               $("rvTotal").textContent = e.message;
             }
@@ -334,7 +335,7 @@ export function review(api, channel) {
                 ),
               );
               const select = el("select");
-              select.title = "人工覆盖评级";
+              select.title = tr("人工覆盖评级");
               select.add(new Option("自动 · " + r.auto, ""));
               for (const g of grades) select.add(new Option("人工 · " + g, g));
               select.value = manual || "";
@@ -355,7 +356,7 @@ export function review(api, channel) {
             }
             i += 60;
             if (i < shown.length) {
-              const next = btn("继续显示", () => {
+              const next = btn(tr("继续显示"), () => {
                 next.remove();
                 more();
               });

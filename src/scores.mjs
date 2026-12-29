@@ -1,3 +1,4 @@
+import {tr,isEnglish} from "./language.mjs";
 import { $, el, btn, ask, dialog } from "./ui.mjs";
 const glyphs = ["", "!", "?", "!!", "??", "!?", "?!"];
 const emptyArt =
@@ -5,7 +6,7 @@ const emptyArt =
 export function drawScores(s, jump, demo, redraw) {
   const n = s.at,
     area = $("moves");
-  $("name").textContent = s.name + (s.dirty ? " *" : "");
+  $("name").textContent = (s.name==="未命名棋局"&&s.headers.get("Event")!=="未命名棋局"?tr(s.name):s.name) + (s.dirty ? " *" : "");
   $("name").title = s.name;
   $("back").disabled = $("first").disabled = !n.parent;
   $("next").disabled = $("end").disabled = !n.children.length;
@@ -25,7 +26,7 @@ export function drawScores(s, jump, demo, redraw) {
       ["notation", ["SAN", "图形", "中文"]],
     ]) {
       const field = el("select");
-      for (const v of opts) field.add(new Option(v, v));
+      for (const v of opts) field.add(new Option(tr(v), v));
       field.value = localStorage.getItem(k) || opts[0];
       field.onchange = () => {
         localStorage.setItem(k, field.value);
@@ -35,6 +36,7 @@ export function drawScores(s, jump, demo, redraw) {
       controls.append(field);
     }
   }
+  for (const opt of controls.querySelectorAll("option"))opt.textContent=tr(opt.value);
   area.dataset.view = view;
   document.querySelector(".cols").hidden = view !== "双列";
   let active,
@@ -43,8 +45,8 @@ export function drawScores(s, jump, demo, redraw) {
     const empty = el("div", "empty");
     empty.innerHTML = emptyArt;
     empty.append(
-      el("strong", "", "在棋盘上走出第一步"),
-      btn("载入示例棋谱  ›", demo),
+      el("strong", "", tr("在棋盘上走出第一步")),
+      btn(tr("载入示例棋谱  ›"), demo),
     );
     area.append(empty);
   }
@@ -149,7 +151,7 @@ export function drawScores(s, jump, demo, redraw) {
       line = null;
     }
   }
-  $("count").textContent = count + " 步";
+  $("count").textContent = count + (isEnglish()?" moves":" 步");
   if (active) {
     for (
       let el = active.parentElement;

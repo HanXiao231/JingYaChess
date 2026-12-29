@@ -1,6 +1,6 @@
 {
   "name": "chessrealm",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "main": "main.cjs",
@@ -8,6 +8,7 @@
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
     "dist": "node build.mjs --dist",
+    "check-tactics": "node test/tactics.mjs && node test/tactics-settings.mjs",
     "check-release": "node test/release.mjs",
     "smoke": "node test/smoke.mjs && node test/classroom.mjs && node test/input.mjs && node test/books.mjs && node test/engine.mjs && node test/review.mjs && node test/scan.mjs"
   },

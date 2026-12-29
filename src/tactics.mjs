@@ -1,0 +1,628 @@
+import { piece } from "./pieces.mjs";
+import { $, prefs, dialog } from "./ui.mjs";
+import { isEnglish } from "./language.mjs";
+import {
+  createElement,
+  LayoutGrid,
+  Rows3,
+  PanelLeft,
+  Star,
+  Maximize2,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  PanelRight,
+  RotateCw,
+  Copy,
+  Presentation,
+} from "lucide";
+const t = (zh, en) => (isEnglish() ? en : zh);
+const svg = (x) => createElement(x).outerHTML;
+const roles = {
+  p: "pawn",
+  b: "bishop",
+  k: "king",
+  r: "rook",
+  n: "knight",
+  q: "queen",
+};
+function diagram(row, flip = false) {
+  const cells = row.fen
+    .split(" ")[0]
+    .replaceAll("/", "")
+    .replace(/\d/g, (n) => ".".repeat(+n))
+    .split("");
+  if (flip) cells.reverse();
+  return (
+    '<div class="diagram">' +
+    cells
+      .map(
+        (p, i) =>
+          '<div class="' +
+          ((i + (i >> 3)) % 2 ? "dk" : "lt") +
+          '">' +
+          (p === "."
+            ? ""
+            : piece(
+                {
+                  role: roles[p.toLowerCase()],
+                  color: p === p.toUpperCase() ? "white" : "black",
+                },
+                prefs.style,
+              )) +
+          "</div>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+const folderNames = {
+  all: ["全部习题", "All puzzles"],
+  stars: ["我的收藏", "Favorites"],
+  queen: ["后杀", "Queen mate"],
+  rook: ["车杀", "Rook mate"],
+  bishop: ["象杀", "Bishop mate"],
+  knight: ["马杀", "Knight mate"],
+};
+const fields = {
+  board: ["棋盘", "Board"],
+  id: ["编号", "Number"],
+  side: ["行棋方", "Side"],
+  topic: ["主题", "Theme"],
+  star: ["收藏", "Favorite"],
+  source: ["来源", "Source"],
+  answer: ["答案", "Solution"],
+};
+const defaults = {
+  mode: "grid",
+  cols: 0,
+  left: true,
+  right: true,
+  font: 14,
+  width: 310,
+  theme: "inherit",
+  fields: ["board", "id", "side", "topic", "star"],
+  reverse: false,
+};
+const key = "tactics-layout-" + screen.width + "x" + screen.height;
+export function mountTactics(pause, resume) {
+  const root = $("tactics"),
+    read = (k) => {
+      try {
+        return JSON.parse(localStorage.getItem(k)) || {};
+      } catch {
+        return {};
+      }
+    };
+  let cfg = { ...defaults, ...read(key) },
+    q = {
+      category: "all",
+      side: "",
+      page: 0,
+      number: "",
+      ...read("tactics-filter"),
+    },
+    sel = Number(localStorage.getItem("tactics-selection")),
+    data,
+    serial = 0,
+    flip = false,
+    reveal = false,
+    focus = false;
+  if (localStorage.tacticsStart === "stars")
+    q = { category: "stars", side: "", number: "", page: 0 };
+  else if (localStorage.tacticsStart === "all")
+    q = { category: "all", side: "", number: "", page: 0 };
+  let lastScroll = 0;
+  const persist = () => {
+    localStorage.setItem(key, JSON.stringify(cfg));
+    localStorage.setItem("tactics-filter", JSON.stringify(q));
+    localStorage.setItem("tactics-selection", String(sel));
+  };
+  const title = (r) => t(...folderNames[r.category]),
+    turn = (r) =>
+      r.side === "w"
+        ? t("白方先走", "White to move")
+        : t("黑方先走", "Black to move");
+  const id = (r) => "#" + String(r.id).padStart(3, "0");
+  const button = (action, label, icon, active = false) =>
+    '<button data-act="' +
+    action +
+    '" title="' +
+    label +
+    '" aria-label="' +
+    label +
+    '" class="' +
+    (active ? "picked" : "") +
+    '">' +
+    (icon ? svg(icon) : label) +
+    "</button>";
+  const current = () => data?.rows.find((r) => r.id === sel);
+  async function fetchRows(toggle) {
+    const req = ++serial;
+    try {
+      let result = await desk.tactics({ ...q, toggle });
+      if (req !== serial) return;
+      data = result;
+      q.page = data.page;
+      if (!current()) sel = data.rows[0]?.id || 0;
+      if (!sel) focus = false;
+      flip = reveal = false;
+      render(true);
+    } catch {
+      if (req === serial)
+        root.innerHTML =
+          '<div class="fault">' +
+          t(
+            "题库无法打开。请检查 starter.sqlite 和本地数据目录权限。",
+            "Cannot open the library. Check starter.sqlite and local data permissions.",
+          ) +
+          button("retry", t("重试", "Retry")) +
+          "</div>";
+    }
+  }
+  function preview(r) {
+    if (!r) return "";
+    return (
+      '<div class="detailHead"><b>' +
+      id(r) +
+      "</b><span>" +
+      t("一步杀", "Mate in one") +
+      "</span>" +
+      button("favorite", t("收藏", "Favorite"), Star, r.star) +
+      button(
+        "focus",
+        focus ? t("返回", "Back") : t("讲题", "Present"),
+        focus ? ChevronLeft : Presentation,
+      ) +
+      "</div>" +
+      diagram(r, flip) +
+      '<div class="detailHead"><strong>' +
+      turn(r) +
+      "</strong>" +
+      button("flip", t("翻转", "Flip"), RotateCw) +
+      button("copy", t("复制 FEN", "Copy FEN"), Copy) +
+      "</div>" +
+      '<div class="solution">' +
+      button(
+        "answer",
+        reveal
+          ? t("收起答案", "Hide solution")
+          : t("查看答案", "Show solution"),
+      ) +
+      (reveal ? "<b>" + r.answer + " · " + title(r) + "</b>" : "") +
+      "</div>" +
+      (!focus
+        ? "<small>" +
+          t("静雅棋境原创 · 入门示例库", "JingYaChess · Original starter set") +
+          "</small>"
+        : "")
+    );
+  }
+  function card(r) {
+    const show = (f) => cfg.fields.includes(f);
+    return (
+      '<button class="puzzle ' +
+      (sel === r.id ? "selected" : "") +
+      '" data-pid="' +
+      r.id +
+      '" aria-label="' +
+      id(r) +
+      " " +
+      turn(r) +
+      '">' +
+      (show("board") ? diagram(r) : "") +
+      '<div class="caption">' +
+      (show("id") ? "<b>" + id(r) + "</b>" : "") +
+      (show("side") ? "<span>" + turn(r) + "</span>" : "") +
+      (show("star") && r.star ? svg(Star) : "") +
+      '</div><div class="caption meta">' +
+      (show("topic") ? title(r) : "") +
+      (show("source") ? " JingYaChess" : "") +
+      (show("answer") ? " " + r.answer : "") +
+      "</div></button>"
+    );
+  }
+  function drawDetail() {
+    if ($("preview080")) $("preview080").innerHTML = preview(current());
+  }
+  function render(reset = false) {
+    if (!data) return;
+    const scroll = reset ? 0 : ($("puzzles")?.scrollTop ?? lastScroll);
+    lastScroll = scroll;
+    const name = (k) => t(...folderNames[k]);
+    const folder = (k) =>
+      '<button data-folder="' +
+      k +
+      '" class="' +
+      (q.category === k ? "picked" : "") +
+      '">' +
+      (k === "stars" ? svg(Star) : "") +
+      name(k) +
+      (k === "stars" ? "<small>" + data.stars + "</small>" : "") +
+      "</button>";
+    root.className = (focus ? "present " : "") + cfg.mode;
+    root.dataset.skin = cfg.theme;
+    root.style.setProperty("--custom", cfg.bg || "#263347");
+    root.style.setProperty("--detail", cfg.width + "px");
+    root.style.setProperty("--font", cfg.font + "px");
+    root.style.setProperty("--cols", cfg.cols || "auto-fill");
+    root.style.setProperty("--min", cfg.cols ? "0px" : "155px");
+    root.innerHTML =
+      '<div class="top080">' +
+      button("left", t("目录", "Folders"), PanelLeft, cfg.left) +
+      "<strong>" +
+      t("题库中心", "Puzzle library") +
+      "</strong><span>" +
+      data.total +
+      '</span><small class="browseHint">' +
+      (cfg.reverse
+        ? t("单击讲题 · 双击预览", "Click to present · Double-click to preview")
+        : t(
+            "单击预览 · 双击讲题",
+            "Click to preview · Double-click to present",
+          )) +
+      '</small><div class="grow"></div><input id="find080" inputmode="numeric" maxlength="7" placeholder="' +
+      t("题号", "Number") +
+      '" aria-label="' +
+      t("题号", "Number") +
+      '"><select id="side080"><option value="">' +
+      t("双方", "Both sides") +
+      '</option><option value="w">' +
+      t("白方先走", "White to move") +
+      '</option><option value="b">' +
+      t("黑方先走", "Black to move") +
+      "</option></select>" +
+      button("grid", t("卡片", "Cards"), LayoutGrid, cfg.mode === "grid") +
+      button("list", t("列表", "List"), Rows3, cfg.mode === "list") +
+      button(
+        "large",
+        t("大盘", "Large board"),
+        Maximize2,
+        cfg.mode === "large",
+      ) +
+      button("right", t("预览", "Preview"), PanelRight, cfg.right) +
+      button("config", t("布局设置", "Layout settings"), SlidersHorizontal) +
+      "</div>" +
+      '<div class="work080">' +
+      (cfg.left && !focus
+        ? '<div class="folders"><small>' +
+          t("本地题库", "LOCAL LIBRARY") +
+          "</small>" +
+          folder("all") +
+          folder("stars") +
+          "<small>" +
+          t("一步杀 · 按棋子", "MATE IN ONE") +
+          "</small>" +
+          ["queen", "rook", "bishop", "knight"].map(folder).join("") +
+          "</div>"
+        : "") +
+      (!focus
+        ? '<div class="results"><div class="sub080"><b>' +
+          name(q.category) +
+          '</b><div class="grow"></div>' +
+          (cfg.mode === "grid"
+            ? "<label>" +
+              t("每行", "Columns") +
+              " " +
+              (cfg.cols || t("自动", "Auto")) +
+              ' <input type="range" id="cols080" min="0" max="8" value="' +
+              cfg.cols +
+              '"></label>'
+            : "") +
+          '</div><div id="puzzles">' +
+          (data.total
+            ? data.rows.map(card).join("")
+            : '<div class="fault">' +
+              t("没有匹配的题目", "No puzzles found") +
+              button("clear", t("清除筛选", "Clear filters")) +
+              "</div>") +
+          '</div><div class="pager">' +
+          button("prev", t("上一页", "Previous page"), ChevronLeft) +
+          (q.page + 1) +
+          " / " +
+          Math.max(1, Math.ceil(data.total / 24)) +
+          button("next", t("下一页", "Next page"), ChevronRight) +
+          "</div></div>"
+        : "") +
+      ((cfg.right || focus || cfg.mode === "large") && current()
+        ? '<div id="preview080"></div>'
+        : "") +
+      "</div>";
+    $("find080").value = q.number;
+    $("side080").value = q.side;
+    $("find080").oninput = async (e) => {
+      q.number = e.target.value.replace(/\D/g, "");
+      q.page = 0;
+      await fetchRows();
+      $("find080")?.focus();
+    };
+    $("side080").onchange = (e) => {
+      q.side = e.target.value;
+      q.page = 0;
+      fetchRows();
+    };
+    if ($("cols080"))
+      $("cols080").onchange = (e) => {
+        cfg.cols = +e.target.value;
+        render();
+      };
+    if ($("puzzles")) {
+      $("puzzles").scrollTop = scroll;
+      root.querySelector("[data-act=prev]").disabled = !q.page;
+      root.querySelector("[data-act=next]").disabled =
+        (q.page + 1) * 24 >= data.total;
+    }
+    drawDetail();
+    persist();
+  }
+  function configure() {
+    let readOptions;
+    const check = (k, on, label) =>
+      '<label><input type="checkbox" id="opt-' +
+      k +
+      '" ' +
+      (on ? "checked" : "") +
+      ">" +
+      label +
+      "</label>";
+    const theme = [
+      "inherit",
+      "white",
+      "green",
+      "contrast",
+      "navy",
+      "warm",
+      "dark",
+      "custom",
+    ];
+    dialog(
+      t("浏览设置", "Browse settings"),
+      '<div class="opts080">' +
+        Object.entries(fields)
+          .map(([k, v]) => check(k, cfg.fields.includes(k), t(...v)))
+          .join("") +
+        check(
+          "reverse",
+          cfg.reverse,
+          t("单击讲题，双击预览", "Click to present"),
+        ) +
+        "<label>" +
+        t("字号", "Font") +
+        ' <input type="range" id="size080" min="12" max="19" value="' +
+        cfg.font +
+        '"></label><label>' +
+        t("预览宽度", "Preview width") +
+        ' <input type="range" id="width080" min="220" max="480" value="' +
+        cfg.width +
+        '"></label><label>' +
+        t("题库主题", "Theme") +
+        ' <select id="skin080">' +
+        theme
+          .map(
+            (k, i) =>
+              '<option value="' +
+              k +
+              '" ' +
+              (cfg.theme === k ? "selected" : "") +
+              ">" +
+              t(
+                [
+                  "沿用棋谱",
+                  "办公白",
+                  "护眼绿",
+                  "投影",
+                  "深蓝",
+                  "暖色",
+                  "深色",
+                  "自定底色",
+                ][i],
+                [
+                  "Match game",
+                  "Office",
+                  "Sage",
+                  "Contrast",
+                  "Navy",
+                  "Warm",
+                  "Dark",
+                  "Custom",
+                ][i],
+              ) +
+              "</option>",
+          )
+          .join("") +
+        '</select></label><input type="color" id="custom080" value="' +
+        (cfg.bg || "#263347") +
+        '"></div><small id="dbDir080" style="display:block;overflow-wrap:anywhere"></small><button id="moveDb080"></button>',
+      [
+        [t("重置", "Reset"), 1],
+        [t("应用", "Apply"), 2, "primary"],
+      ],
+      () => {
+        $("dbDir080").textContent = data.dir;
+        const migrate = $("moveDb080");
+        migrate.textContent = t(
+          "迁移收藏到新目录（保留原件）",
+          "Copy favorites and switch folder",
+        );
+        migrate.onclick = async () => {
+          migrate.disabled = true;
+          try {
+            const result = await desk.moveTactics();
+            if (result?.dir) {
+              $("dbDir080").textContent = data.dir = result.dir;
+              migrate.textContent = t(
+                "迁移完成 · 原件已保留",
+                "Switched · original kept",
+              );
+            }
+            if (result?.error)
+              migrate.textContent = t(
+                "目标已存在，请选其他目录",
+                "Folder exists. Choose another.",
+              );
+          } catch {
+            migrate.textContent = t(
+              "迁移失败，请检查目录权限",
+              "Copy failed. Check permissions.",
+            );
+          } finally {
+            migrate.disabled = false;
+          }
+        };
+        const inputs = [
+          "size080",
+          "width080",
+          "skin080",
+          "custom080",
+          "opt-reverse",
+        ].map($);
+        const checks = Object.keys(fields).map((k) => [k, $("opt-" + k)]);
+
+        readOptions = () => {
+          const [size, width, skin, color, rev] = inputs;
+          cfg = {
+            ...cfg,
+            font: +size.value,
+            width: +width.value,
+            theme: skin.value,
+            bg: color.value,
+            reverse: rev.checked,
+            fields: checks.filter((x) => x[1].checked).map((x) => x[0]),
+          };
+          if (!cfg.fields.some((k) => ["id", "board"].includes(k)))
+            cfg.fields.push("id");
+        };
+      },
+    ).then((v) => {
+      if (v === 1) cfg = { ...defaults };
+      if (v === 2) readOptions();
+      render();
+    });
+  }
+  let clickTimer;
+  root.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.folder) {
+      q.category = b.dataset.folder;
+      q.page = 0;
+      q.number = "";
+      return fetchRows();
+    }
+    if (b.dataset.pid) {
+      sel = +b.dataset.pid;
+      flip = reveal = false;
+      persist();
+      root.querySelector(".selected")?.classList.remove("selected");
+      b.classList.add("selected");
+      drawDetail();
+      clearTimeout(clickTimer);
+      if (cfg.reverse && e.detail === 1)
+        clickTimer = setTimeout(() => {
+          focus = true;
+          render();
+        }, 320);
+      if ((!cfg.reverse && e.detail === 2) || e.detail === 0) {
+        focus = true;
+        render();
+      }
+      return;
+    }
+    const a = b.dataset.act;
+    switch (a) {
+      case "retry":
+        return fetchRows();
+      case "clear":
+        q = { category: "all", page: 0, side: "", number: "" };
+        return fetchRows();
+      case "favorite":
+        if (q.category === "stars") focus = false;
+        return fetchRows(sel);
+      case "focus":
+        focus = !focus;
+        reveal = false;
+        break;
+      case "flip":
+        flip = !flip;
+        return drawDetail();
+      case "answer":
+        reveal = !reveal;
+        return drawDetail();
+      case "copy":
+        return navigator.clipboard
+          .writeText(current().fen)
+          .then(() => (b.textContent = "✓"));
+      case "prev":
+      case "next":
+        q.page += a === "prev" ? -1 : 1;
+        return fetchRows();
+      case "left":
+      case "right":
+        cfg[a] = !cfg[a];
+        if (a === "right" && cfg.mode === "large") cfg.mode = "grid";
+        break;
+      case "grid":
+      case "list":
+      case "large":
+        cfg.mode = a;
+        if (a === "large") cfg.right = true;
+        break;
+      case "config":
+        return configure();
+      default:
+        return;
+    }
+    render();
+  };
+  root.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey && cfg.mode === "grid") {
+        e.preventDefault();
+        cfg.cols = Math.min(
+          8,
+          Math.max(1, (cfg.cols || 3) + Math.sign(e.deltaY)),
+        );
+        render();
+      }
+    },
+    { passive: false },
+  );
+  window.addEventListener("keydown", (e) => {
+    if (!root.hidden && focus && e.key === "Escape" && !$("modal").open) {
+      focus = false;
+      reveal = false;
+      render();
+    }
+  });
+  function switchTo(active) {
+    clearTimeout(clickTimer);
+    if (active === !root.hidden) return;
+    document.body.classList.toggle("browsing", active);
+    root.hidden = !active;
+    $("gamesTab").classList.toggle("chosen", !active);
+    $("tacticsTab").classList.toggle("chosen", active);
+    localStorage.setItem("lastModule", active ? "tactics" : "game");
+    if (active) {
+      pause();
+      if (!data) fetchRows();
+      else render();
+    } else {
+      focus = reveal = false;
+      resume();
+    }
+  }
+  $("gamesTab").onclick = () => switchTo(false);
+  $("tacticsTab").onclick = () => switchTo(true);
+  window.addEventListener("preferences", () => {
+    render();
+    if (localStorage.hideTactics === "yes") switchTo(false);
+  });
+  if (
+    localStorage.hideTactics !== "yes" &&
+    (localStorage.startup === "tactics" ||
+      (localStorage.startup === "last" &&
+        localStorage.lastModule === "tactics"))
+  )
+    switchTo(true);
+}

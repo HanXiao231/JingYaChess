@@ -1,0 +1,386 @@
+[
+  {
+    "id": 1,
+    "category": "queen",
+    "fen": "8/8/8/8/8/3Q1K2/8/4k3 w - - 0 1",
+    "answer": "Qe2#"
+  },
+  {
+    "id": 2,
+    "category": "rook",
+    "fen": "8/8/8/8/5R2/8/8/5K1k w - - 0 1",
+    "answer": "Rh4#"
+  },
+  {
+    "id": 3,
+    "category": "bishop",
+    "fen": "4k3/2K2p2/8/2B5/8/8/8/7B w - - 0 1",
+    "answer": "Bc6#"
+  },
+  {
+    "id": 4,
+    "category": "knight",
+    "fen": "8/8/8/8/4N1p1/6Kp/6R1/7k w - - 0 1",
+    "answer": "Nf2#"
+  },
+  {
+    "id": 5,
+    "category": "queen",
+    "fen": "1KR5/8/k7/2q5/8/8/8/8 b - - 0 1",
+    "answer": "Qa7#"
+  },
+  {
+    "id": 6,
+    "category": "rook",
+    "fen": "7K/8/5r1k/5P1P/8/8/8/8 b - - 0 1",
+    "answer": "Rf8#"
+  },
+  {
+    "id": 7,
+    "category": "bishop",
+    "fen": "7K/4b2P/7n/5k1P/8/8/8/8 b - - 0 1",
+    "answer": "Bf6#"
+  },
+  {
+    "id": 8,
+    "category": "knight",
+    "fen": "8/8/5qnK/5P1P/6k1/8/8/8 b - - 0 1",
+    "answer": "Nf8#"
+  },
+  {
+    "id": 9,
+    "category": "queen",
+    "fen": "8/8/8/8/8/3K4/p2Q4/k7 w - - 0 1",
+    "answer": "Qc1#"
+  },
+  {
+    "id": 10,
+    "category": "rook",
+    "fen": "1k6/3p4/1Kb5/8/8/8/8/7R w - - 0 1",
+    "answer": "Rh8#"
+  },
+  {
+    "id": 11,
+    "category": "bishop",
+    "fen": "k1K5/2R5/1p1p4/1B6/8/8/8/8 w - - 0 1",
+    "answer": "Bc6#"
+  },
+  {
+    "id": 12,
+    "category": "knight",
+    "fen": "8/8/8/5K1k/8/7N/4r1p1/7R w - - 0 1",
+    "answer": "Nf4#"
+  },
+  {
+    "id": 13,
+    "category": "queen",
+    "fen": "6K1/3q4/3N1k2/8/8/8/8/8 b - - 0 1",
+    "answer": "Qg7#"
+  },
+  {
+    "id": 14,
+    "category": "rook",
+    "fen": "5K2/3PP3/2P3kr/8/8/8/8/8 b - - 0 1",
+    "answer": "Rh8#"
+  },
+  {
+    "id": 15,
+    "category": "bishop",
+    "fen": "8/8/8/8/8/1P1q2P1/7b/4K1k1 b - - 0 1",
+    "answer": "Bxg3#"
+  },
+  {
+    "id": 16,
+    "category": "knight",
+    "fen": "8/8/8/8/4P1P1/6kn/6Pb/7K b - - 0 1",
+    "answer": "Nf2#"
+  },
+  {
+    "id": 17,
+    "category": "queen",
+    "fen": "k7/8/2K5/1Q6/8/8/8/8 w - - 0 1",
+    "answer": "Qb7#"
+  },
+  {
+    "id": 18,
+    "category": "rook",
+    "fen": "8/8/8/8/8/3R4/8/k1K5 w - - 0 1",
+    "answer": "Ra3#"
+  },
+  {
+    "id": 19,
+    "category": "bishop",
+    "fen": "8/8/8/8/8/6Kp/3B2B1/6k1 w - - 0 1",
+    "answer": "Be3#"
+  },
+  {
+    "id": 20,
+    "category": "knight",
+    "fen": "8/8/8/8/7p/7p/5K1k/4NR2 w - - 0 1",
+    "answer": "Nf3#"
+  },
+  {
+    "id": 21,
+    "category": "queen",
+    "fen": "R7/8/8/8/8/8/K1k5/2q5 b - - 0 1",
+    "answer": "Qb2#"
+  },
+  {
+    "id": 22,
+    "category": "rook",
+    "fen": "8/8/8/8/6r1/8/4P2P/5k1K b - - 0 1",
+    "answer": "Rg1#"
+  },
+  {
+    "id": 23,
+    "category": "bishop",
+    "fen": "8/8/8/8/PbP5/k7/3n4/K7 b - - 0 1",
+    "answer": "Bc3#"
+  },
+  {
+    "id": 24,
+    "category": "knight",
+    "fen": "8/2P5/q7/n7/K1P5/8/k7/8 b - - 0 1",
+    "answer": "Nc6#"
+  },
+  {
+    "id": 25,
+    "category": "queen",
+    "fen": "8/8/8/8/p1Q5/8/8/k1K5 w - - 0 1",
+    "answer": "Qxa4#"
+  },
+  {
+    "id": 26,
+    "category": "rook",
+    "fen": "3k4/8/pR1K4/b7/8/8/8/8 w - - 0 1",
+    "answer": "Rb8#"
+  },
+  {
+    "id": 27,
+    "category": "bishop",
+    "fen": "k1K5/p7/R7/1B1p4/8/8/8/8 w - - 0 1",
+    "answer": "Bc6#"
+  },
+  {
+    "id": 28,
+    "category": "knight",
+    "fen": "8/8/1R6/k7/p7/N1K5/8/7r w - - 0 1",
+    "answer": "Nc4#"
+  },
+  {
+    "id": 29,
+    "category": "queen",
+    "fen": "N7/8/2q5/K7/2k5/8/8/8 b - - 0 1",
+    "answer": "Qb5#"
+  },
+  {
+    "id": 30,
+    "category": "rook",
+    "fen": "r7/8/8/8/4k3/8/4P1PP/7K b - - 0 1",
+    "answer": "Ra1#"
+  },
+  {
+    "id": 31,
+    "category": "bishop",
+    "fen": "8/1P6/2qP4/K7/3b4/8/2k5/8 b - - 0 1",
+    "answer": "Bc3#"
+  },
+  {
+    "id": 32,
+    "category": "knight",
+    "fen": "nk6/b7/K7/P1P5/1P6/8/8/8 b - - 0 1",
+    "answer": "Nc7#"
+  },
+  {
+    "id": 33,
+    "category": "queen",
+    "fen": "2k5/8/3K4/8/8/8/8/7Q w - - 0 1",
+    "answer": "Qa8#"
+  },
+  {
+    "id": 34,
+    "category": "rook",
+    "fen": "8/8/8/2R5/8/8/k1K5/8 w - - 0 1",
+    "answer": "Ra5#"
+  },
+  {
+    "id": 35,
+    "category": "bishop",
+    "fen": "5K1k/7p/7B/8/8/8/8/7B w - - 0 1",
+    "answer": "Bg7#"
+  },
+  {
+    "id": 36,
+    "category": "knight",
+    "fen": "8/8/8/8/8/NR6/p1p5/k1K5 w - - 0 1",
+    "answer": "Nxc2#"
+  },
+  {
+    "id": 37,
+    "category": "queen",
+    "fen": "qR6/8/8/5k1K/8/8/8/8 b - - 0 1",
+    "answer": "Qh1#"
+  },
+  {
+    "id": 38,
+    "category": "rook",
+    "fen": "8/8/8/8/8/1P2k1r1/1P6/4K3 b - - 0 1",
+    "answer": "Rg1#"
+  },
+  {
+    "id": 39,
+    "category": "bishop",
+    "fen": "8/8/8/8/3P3P/6nk/3b4/6K1 b - - 0 1",
+    "answer": "Be3#"
+  },
+  {
+    "id": 40,
+    "category": "knight",
+    "fen": "K7/n2k4/q2P4/P7/8/8/8/8 b - - 0 1",
+    "answer": "Nc6#"
+  },
+  {
+    "id": 41,
+    "category": "queen",
+    "fen": "7k/4Q3/5K2/4p3/8/8/8/8 w - - 0 1",
+    "answer": "Qg7#"
+  },
+  {
+    "id": 42,
+    "category": "rook",
+    "fen": "4k3/8/3pK3/8/8/8/8/6bR w - - 0 1",
+    "answer": "Rh8#"
+  },
+  {
+    "id": 43,
+    "category": "bishop",
+    "fen": "8/p7/2K5/1R6/k7/p7/8/1B6 w - - 0 1",
+    "answer": "Bc2#"
+  },
+  {
+    "id": 44,
+    "category": "knight",
+    "fen": "4R1Nk/6p1/7r/4K3/8/8/8/8 w - - 0 1",
+    "answer": "Nf6#"
+  },
+  {
+    "id": 45,
+    "category": "queen",
+    "fen": "N7/8/8/8/8/5k2/4q3/7K b - - 0 1",
+    "answer": "Qg2#"
+  },
+  {
+    "id": 46,
+    "category": "rook",
+    "fen": "7K/8/5PPk/4r2P/8/8/8/8 b - - 0 1",
+    "answer": "Re8#"
+  },
+  {
+    "id": 47,
+    "category": "bishop",
+    "fen": "q1b2K2/3P4/5k2/5P2/8/8/8/8 b - - 0 1",
+    "answer": "Bxd7#"
+  },
+  {
+    "id": 48,
+    "category": "knight",
+    "fen": "b4k1K/7P/7P/5Pn1/8/8/8/8 b - - 0 1",
+    "answer": "Nf7#"
+  },
+  {
+    "id": 49,
+    "category": "queen",
+    "fen": "7k/8/7K/8/8/8/8/7Q w - - 0 1",
+    "answer": "Qa8#"
+  },
+  {
+    "id": 50,
+    "category": "rook",
+    "fen": "k7/2K5/3R4/8/8/8/8/8 w - - 0 1",
+    "answer": "Ra6#"
+  },
+  {
+    "id": 51,
+    "category": "bishop",
+    "fen": "8/8/8/8/7p/7B/8/5KBk w - - 0 1",
+    "answer": "Bg2#"
+  },
+  {
+    "id": 52,
+    "category": "knight",
+    "fen": "8/8/8/8/Kp6/NR6/p7/k7 w - - 0 1",
+    "answer": "Nc2#"
+  },
+  {
+    "id": 53,
+    "category": "queen",
+    "fen": "R7/8/8/8/8/3q4/8/K1k5 b - - 0 1",
+    "answer": "Qb1#"
+  },
+  {
+    "id": 54,
+    "category": "rook",
+    "fen": "8/8/8/8/2r5/3P4/1Pk5/K7 b - - 0 1",
+    "answer": "Ra4#"
+  },
+  {
+    "id": 55,
+    "category": "bishop",
+    "fen": "4nk1K/7P/7b/5P2/8/8/8/8 b - - 0 1",
+    "answer": "Bg7#"
+  },
+  {
+    "id": 56,
+    "category": "knight",
+    "fen": "Knqk4/8/P7/1P6/8/8/8/8 b - - 0 1",
+    "answer": "Nc6#"
+  },
+  {
+    "id": 57,
+    "category": "queen",
+    "fen": "8/2KQ4/kp6/8/8/8/8/8 w - - 0 1",
+    "answer": "Qa4#"
+  },
+  {
+    "id": 58,
+    "category": "rook",
+    "fen": "8/8/8/4R3/8/5K1k/7p/5b2 w - - 0 1",
+    "answer": "Rh5#"
+  },
+  {
+    "id": 59,
+    "category": "bishop",
+    "fen": "8/8/8/8/7p/4Kp2/8/2RB1k2 w - - 0 1",
+    "answer": "Bxf3#"
+  },
+  {
+    "id": 60,
+    "category": "knight",
+    "fen": "krR5/8/K2p4/1N6/8/8/8/8 w - - 0 1",
+    "answer": "Nc7#"
+  },
+  {
+    "id": 61,
+    "category": "queen",
+    "fen": "8/8/8/8/8/1k6/5q2/2K1N3 b - - 0 1",
+    "answer": "Qxe1#"
+  },
+  {
+    "id": 62,
+    "category": "rook",
+    "fen": "7K/7P/5r1k/4P2P/8/8/8/8 b - - 0 1",
+    "answer": "Rf8#"
+  },
+  {
+    "id": 63,
+    "category": "bishop",
+    "fen": "Kbq5/P1P5/8/3k4/8/8/8/8 b - - 0 1",
+    "answer": "Bxc7#"
+  },
+  {
+    "id": 64,
+    "category": "knight",
+    "fen": "b7/P7/K7/Pnk5/8/1P6/8/8 b - - 0 1",
+    "answer": "Nc7#"
+  }
+]

@@ -1,3 +1,4 @@
+import {isEnglish,tr} from "./language.mjs";
 import { review } from "./review.mjs";
 import { $, el, btn, dialog, toast, prefs } from "./ui.mjs";
 import {
@@ -20,7 +21,7 @@ const findOpening = indexOpenings(openings, positions);
 export const titleOf = (o) =>
   o.eco +
   " · " +
-  (zh[o.name.split(":")[0]] || o.name) +
+  (isEnglish()?o.name:zh[o.name.split(":")[0]] || o.name) +
   (o.transposed ? " · 转置" : "");
 export function analysis(api) {
   let running = false,
@@ -60,9 +61,9 @@ export function analysis(api) {
     '<div class="row"><strong id="engineValue"></strong><span id="engineLabel"></span><div class="grow"></div><button id="engineGear" title="分析选项">选项</button></div><div id="pvLines"></div><div class="row"><button id="pauseEngine">暂停</button><button id="stopEngine">关闭引擎</button></div>';
   const fenPanel = document.querySelector("aside .fen");
   fenPanel.before(panel);
-  const tab = btn("分析", () => (running ? stop() : start()));
+  const tab = btn(tr("分析"), () => (running ? stop() : start()));
   tab.id = "engineTab";
-  tab.title = "启动或关闭本地引擎";
+  tab.title = tr("启动或关闭本地引擎");
   document.querySelector(".tabs").append(tab);
   const arrows = el("canvas");
   arrows.id = "engineArrows";
@@ -182,8 +183,8 @@ export function analysis(api) {
           show = btn(l.sans.join(" "), () => preview(l));
         show.title = "点击演示 · " + l.sans.join(" ");
         show.prepend(el("b", "", text(l)));
-        const insert = btn("插入", () => apply(l, l.moves.length));
-        insert.title = "加入当前棋谱变例";
+        const insert = btn(tr("插入"), () => apply(l, l.moves.length));
+        insert.title = tr("加入当前棋谱变例");
         row.append(show, insert);
         $("pvLines").append(row);
       }
@@ -248,7 +249,7 @@ export function analysis(api) {
     panel.hidden = true;
     fenPanel.hidden = false;
     tab.classList.remove("enabled");
-    tab.textContent = "分析";
+    tab.textContent = tr("分析");
     overlay();
     desk.engine("stop");
   }
@@ -260,7 +261,7 @@ export function analysis(api) {
     panel.hidden = false;
     fenPanel.hidden = true;
     tab.classList.add("enabled");
-    tab.textContent = "分析中";
+    tab.textContent = tr("分析中");
     analyze();
   }
   function analyze() {
@@ -413,7 +414,7 @@ export function analysis(api) {
             if (running) analyze();
           };
         for (const [k, title, min, max] of fields) {
-          const label = el("label", "row", title),
+          const label = el("label", "row", tr(title)),
             input = el("input");
           Object.assign(input, {
             id: "cfg-" + k,
@@ -436,7 +437,7 @@ export function analysis(api) {
           }
         };
         for (const [k, title] of Object.entries(checks)) {
-          const label = el("label", "", title),
+          const label = el("label", "", tr(title)),
             input = el("input");
           Object.assign(input, {
             id: "cfg-" + k,
@@ -463,6 +464,7 @@ export function analysis(api) {
     if (!api.teaching() && !reviews.active()) options();
   };
   return {
+    pauseForTactics(){if(running)stop()},
     arrowLayer(toggle = false) {
       if (toggle) {
         cfg.arrow = !cfg.arrow;

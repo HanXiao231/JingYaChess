@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import { $, el, btn, dialog, ask, toast } from "./ui.mjs";
 import { Study, fen } from "./game.mjs";
 import { thumbnail, input } from "./books.mjs";
@@ -128,14 +129,14 @@ export function library(api) {
       () => {
         const query = el("input"),
           order = el("select");
-        query.placeholder = "搜索名称、标签、棋手、赛事、开局";
+        query.placeholder = tr("搜索名称、标签、棋手、赛事、开局");
         query.value = q;
         query.oninput = () => {
           q = query.value;
           page = 0;
           refresh();
         };
-        for (const v of ["手动", "时间", "名称"]) order.add(new Option(v, v));
+        for (const v of ["手动", "时间", "名称"]) order.add(new Option(tr(v), v));
         order.value = sort;
         order.onchange = () => {
           sort = order.value;
@@ -148,8 +149,8 @@ export function library(api) {
         $("tools").append(
           query,
           order,
-          btn("批量导入 PGN", () => run(bulk)),
-          btn("备份与设置", () => run(settings)),
+          btn(tr("批量导入 PGN"), () => run(bulk)),
+          btn(tr("备份与设置"), () => run(settings)),
         );
         function refresh() {
           const filters = $("filters");
@@ -167,7 +168,7 @@ export function library(api) {
               ),
           ]) {
             const b = btn(
-              db.folders.includes(f) ? f.split("/").at(-1) : f,
+              db.folders.includes(f) ? f.split("/").at(-1) : tr(f),
               () => {
                 scope = f;
                 page = 0;
@@ -246,7 +247,7 @@ export function library(api) {
             } else filters.append(b);
           }
           filters.append(
-            btn("＋ 新建目录", () =>
+            btn(tr("＋ 新建目录"), () =>
               run(async () => {
                 const f = await input(
                   "目录名称 · 用 / 创建多级目录",
@@ -281,7 +282,7 @@ export function library(api) {
             const target = scope;
             const inside = (f) => f === target || f.startsWith(target + "/");
             filters.append(
-              btn("目录移入回收站", () =>
+              btn(tr("目录移入回收站"), () =>
                 run(async () => {
                   const items = db.items.filter(
                     (a) => !a.deleted && inside(a.folder),
@@ -434,17 +435,17 @@ export function library(api) {
                 a.seen = Date.now();
                 close();
               });
-              row.append(btn("管理", () => run(() => manage(a))));
+              row.append(btn(tr("管理"), () => run(() => manage(a))));
             }
             cards.append(row);
           }
           $("pages").replaceChildren(
-            btn("上一页", () => {
+            btn(tr("上一页"), () => {
               page--;
               refresh();
             }),
             el("small", "", list.length + " 份 · 第 " + (page + 1) + " 页"),
-            btn("下一页", () => {
+            btn(tr("下一页"), () => {
               page++;
               refresh();
             }),
@@ -599,7 +600,7 @@ export function library(api) {
               row.append(
                 check,
                 el("span", "", name),
-                btn("单开", (e) => {
+                btn(tr("单开"), (e) => {
                   e.preventDefault();
                   single = { raw, name };
                   close();

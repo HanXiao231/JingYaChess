@@ -1,6 +1,9 @@
 // Expose individual desktop operations through the context bridge without sharing ipcRenderer.
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desk", {
+  language: (en)=>ipcRenderer.send("language",en),
+  moveTactics: ()=>ipcRenderer.invoke("tactics-folder"),
+  tactics: (query)=>ipcRenderer.invoke("tactics",query),
   engine: (action, job) => ipcRenderer.invoke("engine", action, job),
   onEngine: (fn) => ipcRenderer.on("engine-info", (_, e) => fn(e)),
   scanModel: () => ipcRenderer.invoke("scan-model"),

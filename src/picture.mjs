@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import { piece } from "./pieces.mjs";
 import { $, dialog, prefs, toast } from "./ui.mjs";
 import { renderShapes, renderStroke } from "./drawing.mjs";

@@ -1,3 +1,4 @@
+import {tr} from "./language.mjs";
 import sample from "../examples/课堂示例-意大利开局.pgn";
 import {
   createElement,
@@ -143,14 +144,14 @@ export function classroom(api) {
       $("t-" + key).classList.toggle("on", active);
     }
     $("t-eraser").title =
-      art.scope === "paper" ? "擦除窗口白板" : "擦除棋盘手写和标记";
+      art.scope === "paper" ? tr("擦除窗口白板") : tr("擦除棋盘手写和标记");
     $("undo").disabled = !art.can(false);
     $("redo").disabled = !art.can(true);
     $("swatch").style.setProperty(
       "--paint",
       palette[art.mode === "laser" ? cfg().laser : art.color],
     );
-    $("t-pen").title = "棋盘手写";
+    $("t-pen").title = tr("棋盘手写");
     $("t-paper").classList.toggle("paperActive", art.scope === "paper");
     document.body.classList.toggle("hasPaper", art.scope === "paper");
     if ($("lessonTools"))
@@ -187,10 +188,10 @@ export function classroom(api) {
         : text || "本步没有讲义。备课时可在「教学」菜单中添加。";
       if (!api.draft()) api.handout($("lessonText"));
       $("classState").textContent = api.draft()
-        ? "临时摆棋"
+        ? tr("临时摆棋")
         : s.dirty
-          ? "课堂演示 · 已修改"
-          : "课堂演示";
+          ? tr("课堂演示 · 已修改")
+          : tr("课堂演示");
       $("classBack").disabled = !s.at.parent || !!api.draft();
       $("classNext").disabled = !s.next || !!api.draft();
     }
@@ -221,8 +222,8 @@ export function classroom(api) {
     pop.dataset.id = id;
     pop.hidden = false;
     pop.replaceChildren();
-    const item = (name, icon, fn, keep = false) => {
-      const b = btn(name, () => {
+    const item = (name, icon, fn, keep = false, userLabel=false) => {
+      const b = btn(userLabel?name:tr(name), () => {
         if (!keep) close();
         fn();
       });
@@ -433,7 +434,7 @@ export function classroom(api) {
         if (saved.length) {
           pop.append(el("strong", "", "书签 · " + saved.length));
           for (const n of saved)
-            item(n.lesson.bookmark, Bookmark, () => api.jump(n));
+            item(n.lesson.bookmark, Bookmark, () => api.jump(n),false,true);
         }
       }
       if (!api.draft())
@@ -530,7 +531,7 @@ export function classroom(api) {
           bottom: "底部",
         })) {
           row.append(
-            btn(name, () => {
+            btn(tr(name), () => {
               cfg().dock = id;
               cfg().offset = 0.5;
               persist();
@@ -674,7 +675,7 @@ export function classroom(api) {
   $("picture").onclick = pictureNow;
   $("teach").prepend(glyph(Expand));
   $("teach").onclick = enter;
-  bar.append(el("span", "pill", "课堂演示"));
+  bar.append(el("span", "pill", tr("课堂演示")));
   bar.firstChild.id = "classState";
   bar.append(
     control("classBack", ChevronLeft, "上一步", () => $("back").click()),

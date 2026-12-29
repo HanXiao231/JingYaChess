@@ -6,6 +6,7 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 import { rcedit } from "rcedit";
 import { mark } from "./src/pieces.mjs";
+import catalog from "./tactics.cjs";
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid version");
 const dest = "release/静雅棋境-" + version;
@@ -20,6 +21,7 @@ if (process.argv.includes("--dist")) {
   });
 }
 fs.mkdirSync(out, { recursive: true });
+catalog.buildCatalog(out+"/starter.sqlite", JSON.parse(fs.readFileSync("src/starter.json","utf8")));
 fs.cpSync("model", dest + "/model", { recursive: true });
 fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
@@ -31,6 +33,8 @@ for (const f of [
   "src/appearance.css",
   "main.cjs",
   "storage.cjs",
+  "tactics.cjs",
+  "src/tactics.css",
   "src/books.css",
   "preload.cjs",
 ])

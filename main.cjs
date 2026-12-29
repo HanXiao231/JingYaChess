@@ -23,6 +23,9 @@ try {
 } catch {}
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
+require("./tactics.cjs").register(ipcMain,app,data);
+let english=false;
+ipcMain.on("language",(_,en)=>{english=en===true});
 let win;
 app.whenReady().then(() => {
   app.setName("静雅棋境");
@@ -54,9 +57,9 @@ app.whenReady().then(() => {
   win.webContents.on("will-prevent-unload", (e) => {
     const i = dialog.showMessageBoxSync(win, {
       type: "warning",
-      buttons: ["返回继续", "放弃修改并退出"],
+      buttons: english?["Keep editing","Discard and exit"]:["返回继续", "放弃修改并退出"],
       cancelId: 0,
-      message: "有未手动保存的修改。退出将放弃这些改动，确定退出吗？",
+      message: english?"Discard unsaved changes and exit?":"有未手动保存的修改。退出将放弃这些改动，确定退出吗？",
     });
     if (i === 1) e.preventDefault();
   });
@@ -151,7 +154,7 @@ app.whenReady().then(() => {
       properties: ["openFile"],
       filters: [
         {
-          name: "棋谱与局面",
+          name: english?"Games and positions":"棋谱与局面",
           extensions: ["pgn", "fen", "crpos", "jyq", "txt"],
         },
       ],
@@ -205,7 +208,7 @@ app.whenReady().then(() => {
     if (!copyOnly && ext === "pgn") sourceFile = target;
     return true;
   });
-  require("./storage.cjs")(win, root);
+  require("./storage.cjs")(win, root,()=>english);
   require("./engine.cjs").attach(win, app, ipcMain, dialog);
   win.loadFile(path.join(__dirname, "index.html"));
 });
