@@ -1,3 +1,4 @@
+// Expose individual desktop operations through the context bridge without sharing ipcRenderer.
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desk", {
   engine: (action, job) => ipcRenderer.invoke("engine", action, job),

@@ -1,3 +1,4 @@
+// Coordinate board input, game navigation and the active lesson in the renderer.
 import { scanner } from "./scan.mjs";
 import { analysis } from "./analysis.mjs";
 let analyzer;

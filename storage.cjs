@@ -1,3 +1,4 @@
+// Write library data through temporary files so a failed write leaves the previous copy intact.
 const { dialog, ipcMain, app } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path");

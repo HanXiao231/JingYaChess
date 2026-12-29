@@ -1,3 +1,4 @@
+// Manage the desktop window and handle native requests from the renderer.
 const {
   app,
   BrowserWindow,

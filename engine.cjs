@@ -1,3 +1,4 @@
+// Manage the local Stockfish process and bound its resource use to the host hardware.
 const fs = require("node:fs"),
   path = require("node:path"),
   os = require("node:os");
