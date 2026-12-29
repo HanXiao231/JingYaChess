@@ -21,7 +21,10 @@ if (process.argv.includes("--dist")) {
   });
 }
 fs.mkdirSync(out, { recursive: true });
-catalog.buildCatalog(out+"/starter.sqlite", JSON.parse(fs.readFileSync("src/starter.json","utf8")));
+catalog.buildCatalog(out + "/starter.sqlite", [
+  ...JSON.parse(fs.readFileSync("src/starter.json", "utf8")),
+  ...JSON.parse(fs.readFileSync("src/lichess-base.json", "utf8")),
+]);
 fs.cpSync("model", dest + "/model", { recursive: true });
 fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
@@ -48,7 +51,12 @@ fs.writeFileSync(
     version: version,
   }),
 );
-await build({entryPoints:["src/puzzle-core.mjs"],platform:"node",bundle:true,outfile:out+"/puzzle-core.cjs"});
+await build({
+  entryPoints: ["src/lichess.mjs"],
+  platform: "node",
+  bundle: true,
+  outfile: out + "/puzzle-core.cjs",
+});
 await build({
   entryPoints: ["src/app.mjs"],
   bundle: true,

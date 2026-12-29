@@ -7,11 +7,23 @@ function buildCatalog(file, rows) {
   const db = new DatabaseSync(file);
   try {
     db.exec(
-      "BEGIN; DROP TABLE IF EXISTS puzzles; CREATE TABLE puzzles(id INTEGER PRIMARY KEY, category TEXT NOT NULL, fen TEXT UNIQUE NOT NULL,answer TEXT NOT NULL,side TEXT NOT NULL); CREATE INDEX byTheme ON puzzles(category,side,id)",
+      "BEGIN; DROP TABLE IF EXISTS puzzles; CREATE TABLE puzzles(id INTEGER PRIMARY KEY, category TEXT NOT NULL, fen TEXT UNIQUE NOT NULL,answer TEXT NOT NULL,side TEXT NOT NULL,meta TEXT); CREATE INDEX byTheme ON puzzles(category,side,id)",
     );
-    const add = db.prepare("INSERT INTO puzzles VALUES(?,?,?,?,?)");
+    const add = db.prepare("INSERT INTO puzzles VALUES(?,?,?,?,?,?)");
     for (const row of rows)
-      add.run(row.id, row.category, row.fen, row.answer, row.fen.split(" ")[1]);
+      add.run(
+        row.id,
+        row.category,
+        row.fen,
+        row.answer,
+        row.fen.split(" ")[1],
+        JSON.stringify({
+          section: "starter",
+          tags: "mateIn1 " + row.category,
+          pieces: row.fen.split(" ")[0].replace(/[^a-z]/gi, "").length,
+          ...row,
+        }),
+      );
     db.exec("COMMIT");
   } finally {
     db.close();
@@ -31,8 +43,14 @@ function openCatalog(dir, file) {
     db.prepare("SELECT id FROM base.puzzles LIMIT 1").get();
     db.exec(`CREATE TABLE IF NOT EXISTS personal (id INTEGER PRIMARY KEY,rev INTEGER,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS revisions (id INTEGER,rev INTEGER,body TEXT,PRIMARY KEY(id,rev));
-    CREATE TEMP VIEW catalog AS SELECT id,category,fen,answer,side,NULL body FROM base.puzzles UNION ALL
-      SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_extract(body,'$.side'),body FROM personal`);
+    CREATE TABLE IF NOT EXISTS workspace (name TEXT PRIMARY KEY,body TEXT);
+CREATE TABLE IF NOT EXISTS extras (id INTEGER PRIMARY KEY,category TEXT,fen TEXT UNIQUE,answer TEXT,side TEXT,meta TEXT);
+CREATE TABLE IF NOT EXISTS usage (id INTEGER,groupName TEXT,purpose TEXT,used TEXT);
+CREATE INDEX IF NOT EXISTS classes ON usage(groupName,id);
+CREATE TABLE IF NOT EXISTS flags (id INTEGER PRIMARY KEY,status TEXT);
+CREATE TEMP VIEW catalog AS SELECT id,category,fen,answer,side,meta,NULL body FROM base.puzzles UNION ALL
+SELECT id,category,fen,answer,side,meta,NULL FROM extras UNION ALL
+SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_extract(body,'$.side'),body,body FROM personal`);
   } catch (e) {
     db.close();
     throw e;
@@ -41,7 +59,7 @@ function openCatalog(dir, file) {
     copy: (dest) => db.prepare("VACUUM main INTO ?").run(dest),
     close: () => db.close(),
     save(item) {
-      db.exec("BEGIN IMMEDIATE");
+      db.exec("SAVEPOINT puzzleEdit");
       try {
         const id =
           item.id ??
@@ -68,10 +86,10 @@ function openCatalog(dir, file) {
           row.rev,
           JSON.stringify(row),
         );
-        db.exec("COMMIT");
+        db.exec("RELEASE puzzleEdit");
         return id;
       } catch (e) {
-        db.exec("ROLLBACK");
+        db.exec("ROLLBACK TO puzzleEdit; RELEASE puzzleEdit");
         throw e;
       }
     },
@@ -82,6 +100,177 @@ function openCatalog(dir, file) {
         )
         .all(id)
         .map((r) => JSON.parse(r.body));
+    },
+    bulk(ids, changes) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const before = [];
+        for (const r of db
+          .prepare(
+            "SELECT body FROM personal WHERE id IN(SELECT value FROM json_each(?))",
+          )
+          .all(JSON.stringify(ids))) {
+          const item = JSON.parse(r.body);
+          for (const key of ["tags", "folder"])
+            if (changes[key]) item[key] = changes[key];
+          if (changes.zh) for (const q of item.questions) q.zh = changes.zh;
+          before.push([item.id, item.rev]);
+          this.save(item);
+        }
+        db.prepare("INSERT OR REPLACE INTO workspace VALUES ('undo',?)").run(
+          JSON.stringify(before),
+        );
+        db.exec("COMMIT");
+        return before.length;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    undo() {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const ids = JSON.parse(
+          db.prepare("SELECT body FROM workspace WHERE name='undo'").get()
+            ?.body || "[]",
+        );
+        for (const [id, rev] of ids) {
+          const item = JSON.parse(
+            db
+              .prepare("SELECT body FROM revisions WHERE id=? AND rev=?")
+              .get(id, rev).body,
+          );
+          this.save({ ...item, rev: rev + 1 });
+        }
+        db.exec("DELETE FROM workspace WHERE name='undo';COMMIT");
+        return ids.length;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    importOld(path, core) {
+      const old = new DatabaseSync(path, { readOnly: true });
+      try {
+        old.exec("PRAGMA trusted_schema=OFF");
+        const tables = old
+          .prepare("SELECT name FROM sqlite_schema WHERE type='table'")
+          .all()
+          .map((x) => x.name);
+        const docs = tables.includes("personal")
+          ? old
+              .prepare("SELECT body FROM personal")
+              .all()
+              .map((x) => {
+                const item = JSON.parse(x.body);
+                delete item.id;
+                delete item.rev;
+                return core.makeRecord(item);
+              })
+          : [];
+        const result = this.importDocs(docs);
+        const add = db.prepare(
+          "INSERT OR IGNORE INTO stars SELECT id FROM base.puzzles WHERE id=?",
+        );
+        let count = 0;
+        if (tables.includes("stars"))
+          for (const row of old
+            .prepare("SELECT id FROM stars WHERE id BETWEEN 1 AND 64")
+            .all())
+            count += add.run(row.id).changes;
+        return { ...result, stars: count };
+      } finally {
+        old.close();
+      }
+    },
+    importDocs(docs) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        let added = 0;
+        const seen = db.prepare(
+          "SELECT 1 FROM personal WHERE json_extract(body,'$.fen')=? AND json_extract(body,'$.title')=? AND json_extract(body,'$.answer')=? AND json_extract(body,'$.questions')=json(?)",
+        );
+        for (const item of docs) {
+          if (
+            !seen.get(
+              item.fen,
+              item.title || "",
+              item.answer,
+              JSON.stringify(item.questions),
+            )
+          ) {
+            this.save({ ...item, title: item.title || "" });
+            added++;
+          }
+        }
+        db.exec("COMMIT");
+        return { scanned: docs.length, added, rejected: 0 };
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    workspace(body) {
+      if (body !== undefined) {
+        const json = JSON.stringify(body);
+        if (json.length > 16000000) throw Error("Workspace too large");
+        db.prepare("INSERT OR REPLACE INTO workspace VALUES ('teacher',?)").run(
+          json,
+        );
+      }
+      return JSON.parse(
+        db.prepare("SELECT body FROM workspace WHERE name='teacher'").get()
+          ?.body || "null",
+      );
+    },
+    mark(ids, group, purpose) {
+      const insert = db.prepare("INSERT INTO usage VALUES(?,?,?,?)");
+      const date = new Date().toISOString();
+      db.exec("BEGIN");
+      try {
+        for (const id of ids) insert.run(id, group, purpose, date);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    status(ids, name) {
+      const stmt = db.prepare("INSERT OR REPLACE INTO flags VALUES(?,?)");
+      db.exec("BEGIN");
+      try {
+        for (const id of ids) stmt.run(id, name);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    expand(rows) {
+      const add = db.prepare(
+        "INSERT OR IGNORE INTO extras(id,category,fen,answer,side,meta) SELECT ?, 'lichess',?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM base.puzzles WHERE fen=?)",
+      );
+      let n = 0,
+        id = db
+          .prepare("SELECT coalesce(max(id),9999999) id FROM extras")
+          .get().id;
+      db.exec("BEGIN");
+      try {
+        for (const r of rows)
+          n += add.run(
+            ++id,
+            r.fen,
+            r.answer,
+            r.side,
+            JSON.stringify({ ...r, section: "extra" }),
+            r.fen,
+          ).changes;
+        db.exec("COMMIT");
+        return n;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
     },
     query(q = {}) {
       let clauses = [],
@@ -98,11 +287,74 @@ function openCatalog(dir, file) {
         if (!removed.changes)
           db.prepare("INSERT INTO stars VALUES(?)").run(q.toggle);
       }
-      if (q.category === "stars") clauses.push("s.id IS NOT NULL");
-      else if (q.category && q.category !== "all") {
-        clauses.push("p.category=?");
-        args.push(q.category);
+      const filter = q.filter || {};
+      const add = (clause, value) => {
+        clauses.push(clause);
+        if (value !== undefined) args.push(value);
+      };
+      if (q.category === "basket") {
+        add(
+          "p.id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(q.ids || []),
+        );
+      } else if (
+        ["starter", "mates", "themes", "mixed", "endgames", "extra"].includes(
+          q.category,
+        )
+      )
+        add("json_extract(p.meta,'$.section')=?", q.category);
+      else if (q.category === "stars") add("s.id IS NOT NULL");
+      else if (q.category && q.category !== "all")
+        add("p.category=?", q.category);
+      if (filter.text)
+        add(
+          "instr(lower(coalesce(json_extract(p.meta,'$.tags'),'')||' '||coalesce(json_extract(p.meta,'$.title'),'')||' '||coalesce(json_extract(p.meta,'$.sourceId'),'')||' '||coalesce(json_extract(p.meta,'$.folder'),'')),lower(?))>0",
+          String(filter.text),
+        );
+      for (const [key, col, sign] of [
+        ["min", "rating", ">="],
+        ["max", "rating", "<="],
+        ["pieces", "pieces", "<="],
+        ["plays", "plays", ">="],
+        ["pop", "likes", ">="],
+        ["dev", "deviation", "<="],
+      ]) {
+        if (filter[key])
+          add(
+            "CAST(json_extract(p.meta,'$." +
+              col +
+              "') AS INTEGER)" +
+              sign +
+              "?",
+            Number(filter[key]),
+          );
       }
+      if (filter.theme)
+        add(
+          "instr(' '||json_extract(p.meta,'$.tags')||' ',' '||?||' ')>0",
+          filter.theme,
+        );
+      if (filter.kids)
+        add(
+          "json_extract(p.meta,'$.pieces')<=8 AND p.answer NOT LIKE '% %' AND p.answer NOT LIKE '%=%' AND p.answer NOT LIKE '%O-O%'",
+        );
+      if (filter.steps)
+        add(
+          "p.answer<>'' AND 1+length(p.answer)-length(replace(p.answer,' ',''))<=?",
+          +filter.steps,
+        );
+      if (filter.star) add("s.id IS NOT NULL");
+      if (filter.status) add("coalesce(f.status,'active')=?", filter.status);
+      if (filter.group)
+        add(
+          "NOT EXISTS(SELECT 1 FROM usage u WHERE u.id=p.id AND u.groupName=?)",
+          filter.group,
+        );
+      if (q.draw)
+        add(
+          "coalesce(f.status,'active') NOT IN ('disabled','disputed') AND p.id NOT IN (SELECT value FROM json_each(?))",
+          JSON.stringify(q.exclude || []),
+        );
       if (["w", "b"].includes(q.side)) {
         clauses.push("p.side=?");
         args.push(q.side);
@@ -112,8 +364,17 @@ function openCatalog(dir, file) {
         args.push(Number(q.number) || -1);
       }
       const from =
-        " FROM catalog p LEFT JOIN stars s ON s.id=p.id" +
+        " FROM catalog p LEFT JOIN stars s ON s.id=p.id LEFT JOIN flags f ON f.id=p.id" +
         (clauses.length ? " WHERE " + clauses.join(" AND ") : "");
+      if (q.draw)
+        return db
+          .prepare("SELECT p.id" + from + " ORDER BY random() LIMIT ?")
+          .all(...args, Math.min(500, Math.max(0, q.draw | 0)))
+          .map((r) => r.id);
+      const order =
+        q.category === "basket"
+          ? "(SELECT key FROM json_each(?) WHERE value=p.id)"
+          : "p.id";
       const total = db.prepare("SELECT count(*) n" + from).get(...args).n;
       const page = Math.min(
         Math.max(0, q.page | 0),
@@ -124,11 +385,17 @@ function openCatalog(dir, file) {
         page,
         rows: db
           .prepare(
-            "SELECT p.*,s.id IS NOT NULL AS star" +
+            "SELECT p.*,f.status,(SELECT count(*) FROM usage u WHERE u.id=p.id) AS used,s.id IS NOT NULL AS star" +
               from +
-              " ORDER BY p.id LIMIT 24 OFFSET ?",
+              " ORDER BY " +
+              order +
+              " LIMIT 24 OFFSET ?",
           )
-          .all(...args, page * 24),
+          .all(
+            ...args,
+            ...(q.category === "basket" ? [JSON.stringify(q.ids || [])] : []),
+            page * 24,
+          ),
         stars: db.prepare("SELECT count(*) n FROM stars").get().n,
       };
     },
@@ -146,6 +413,7 @@ function register(ipc, app, data) {
       properties: ["openDirectory", "createDirectory"],
     });
     if (choice.canceled) return null;
+    if (importing) throw Error("Import in progress");
     const target = path.join(choice.filePaths[0], "JingYaTactics");
     if (fs.existsSync(target)) return { error: "exists" };
     if (!catalog) throw Error("Open the catalog before copying");
@@ -173,6 +441,133 @@ function register(ipc, app, data) {
     return { dir };
   });
   let catalog;
+  let importing = false;
+  const { dialog } = require("electron");
+  async function share(q) {
+    if (q.op === "exportSet") {
+      const { filePath, canceled } = await dialog.showSaveDialog({
+        defaultPath: "JingYaChess.json",
+        filters: [{ name: "Puzzle set", extensions: ["json"] }],
+      });
+      if (canceled) return null;
+      const rows = [];
+      for (let page = 0; page < Math.ceil(q.ids.length / 24); page++) {
+        for (const r of catalog.query({ category: "basket", ids: q.ids, page })
+          .rows) {
+          const item = r.body ? JSON.parse(r.body) : JSON.parse(r.meta);
+          const record = {
+            fen: r.fen,
+            title: item.title || "",
+            tags: item.tags || "",
+            source: item.source || item.url || "",
+            rating: item.rating,
+          };
+          record.questions = (item.questions || []).map(
+            ({ zh, en, points, difficulty, root, notes }) => ({
+              zh,
+              en,
+              points,
+              difficulty,
+              ...(q.solutions ? { notes, root } : { root: { children: [] } }),
+            }),
+          );
+          if (!record.questions.length)
+            record.answer = q.solutions ? r.answer : "";
+          rows.push(record);
+        }
+      }
+      fs.writeFileSync(
+        filePath,
+        JSON.stringify({ format: "JingYaChess/1", rows }, null, 2),
+        { flag: "wx" },
+      );
+      return rows.length;
+    }
+    if (importing) throw Error("Import in progress");
+    importing = true;
+    try {
+      const { filePaths, canceled } = await dialog.showOpenDialog({
+        properties: ["openFile"],
+        filters: [
+          {
+            name: "JingYaChess / Lichess",
+            extensions: ["json", "csv", "zst", "sqlite"],
+          },
+        ],
+      });
+      if (canceled) return null;
+      const fileName = filePaths[0],
+        core = require("./puzzle-core.cjs");
+      if (/\.sqlite$/i.test(fileName)) return catalog.importOld(fileName, core);
+      if (/\.json$/i.test(fileName)) {
+        if (fs.statSync(fileName).size > 16 * 1024 * 1024)
+          throw Error("Limit: 16 MiB");
+        const data = JSON.parse(fs.readFileSync(fileName, "utf8"));
+        if (
+          data.format !== "JingYaChess/1" ||
+          !Array.isArray(data.rows) ||
+          data.rows.length > 2000
+        )
+          throw Error("Invalid puzzle set");
+        const docs = data.rows.map((r) => {
+          const { fen, title, tags, source, rating } = r;
+          const questions = r.questions?.length
+            ? r.questions
+            : [core.question()];
+          if (!r.questions?.length && r.answer)
+            core.insertLine(fen, questions[0].root, [], r.answer);
+          return core.makeRecord({
+            fen,
+            title,
+            tags,
+            source,
+            rating,
+            questions,
+          });
+        });
+        return catalog.importDocs(docs);
+      }
+      const count = Math.max(1, Math.min(1000000, q.limit | 0)),
+        stream = fs.createReadStream(fileName);
+      const input = /\.zst$/i.test(fileName)
+        ? stream.pipe(require("node:zlib").createZstdDecompress())
+        : stream;
+      if (input !== stream) stream.on("error", (e) => input.destroy(e));
+      const lines = require("node:readline").createInterface({
+        input,
+        crlfDelay: Infinity,
+      });
+      let scanned = 0,
+        added = 0,
+        rejected = 0,
+        batch = [];
+      try {
+        for await (const line of lines) {
+          if (line.startsWith("PuzzleId,")) continue;
+          scanned++;
+          try {
+            batch.push(core.convert(line));
+          } catch {
+            rejected++;
+          }
+          if (batch.length >= 250 || batch.length + added >= count) {
+            added += catalog.expand(batch);
+            batch = [];
+            if (added >= count) break;
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+        }
+        added += catalog.expand(batch);
+        return { scanned, added, rejected };
+      } finally {
+        lines.close();
+        input.destroy();
+        stream.destroy();
+      }
+    } finally {
+      importing = false;
+    }
+  }
   const { Engine } = require("./engine.cjs");
   let busy = false;
   ipc.handle("puzzle-analysis", async (_, job) => {
@@ -218,6 +613,13 @@ function register(ipc, app, data) {
     )
       throw Error("Missing user catalog");
     catalog ??= openCatalog(dir, file);
+    if (q.op === "importSet" || q.op === "exportSet") return share(q);
+    if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
+    if (q.op === "undo") return catalog.undo();
+    if (q.op === "workspace") return catalog.workspace(q.body);
+    if (q.op === "mark") return catalog.mark(q.ids, q.group, q.purpose);
+    if (q.op === "status") return catalog.status(q.ids, q.name);
+    if (q.draw) return catalog.query(q);
     if (q.op === "save")
       return catalog.save(require("./puzzle-core.cjs").makeRecord(q.item));
     if (q.op === "history") return catalog.history(q.id);

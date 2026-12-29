@@ -5,7 +5,7 @@ import fs from "node:fs";
 const dir = fs.mkdtempSync(path.resolve(".build/audit66-"));
 const app = await electron.launch({
   executablePath: path.resolve(
-    process.env.CHESS_EXE || "release/静雅棋境-0.8.2/静雅棋境.exe",
+    process.env.CHESS_EXE || "release/静雅棋境-0.8.3/静雅棋境.exe",
   ),
   env: { ...process.env, JY_TEST_DIR: dir },
   timeout: 20000,

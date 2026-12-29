@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.8.2/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.8.3/静雅棋境.exe",
 );
 const dir = (process.env.JY_TEST_DIR = fs.mkdtempSync(
   path.resolve(".build/scan-"),

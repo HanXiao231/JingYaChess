@@ -1,4 +1,5 @@
 import { openEditor, esc } from "./puzzle-editor.mjs";
+import { topic, basket, emptyWorkspace, tools } from "./curate.mjs";
 import { solve } from "./solve.mjs";
 import { piece } from "./pieces.mjs";
 import { $, prefs, dialog } from "./ui.mjs";
@@ -59,6 +60,14 @@ export function diagram(row, flip = false) {
   );
 }
 const folderNames = {
+  basket: ["当前题篮", "Current basket"],
+  starter: ["启蒙", "Beginner"],
+  mates: ["杀棋", "Checkmate"],
+  themes: ["专项", "Tactics"],
+  mixed: ["综合", "Mixed"],
+  endgames: ["残局", "Endgames"],
+  lichess: ["Lichess", "Lichess"],
+  extra: ["扩展包", "Expansion"],
   all: ["全部习题", "All puzzles"],
   mine: ["我的习题", "My puzzles"],
   stars: ["我的收藏", "Favorites"],
@@ -97,6 +106,7 @@ export function mountTactics(pause, resume, gameFen) {
         return {};
       }
     };
+  let ws;
   let cfg = { ...defaults, ...read(key) },
     q = {
       category: "all",
@@ -122,9 +132,11 @@ export function mountTactics(pause, resume, gameFen) {
     localStorage.setItem("tactics-selection", String(sel));
   };
   const title = (r) =>
-      r.body
-        ? esc(JSON.parse(r.body).title || t("自编题", "Custom puzzle"))
-        : t(...folderNames[r.category]),
+      r.category === "lichess"
+        ? topic(r)
+        : r.body
+          ? esc(JSON.parse(r.body).title || t("自编题", "Custom puzzle"))
+          : t(...folderNames[r.category]),
     turn = (r) =>
       r.side === "w"
         ? t("白方先走", "White to move")
@@ -146,7 +158,12 @@ export function mountTactics(pause, resume, gameFen) {
   async function fetchRows(toggle) {
     const req = ++serial;
     try {
-      let result = await desk.tactics({ ...q, toggle });
+      ws ??= (await desk.tactics({ op: "workspace" })) || emptyWorkspace();
+      let result = await desk.tactics({
+        ...q,
+        ids: q.category === "basket" ? basket(ws).ids : [],
+        toggle,
+      });
       if (req !== serial) return;
       data = result;
       q.page = data.page;
@@ -172,7 +189,11 @@ export function mountTactics(pause, resume, gameFen) {
       '<div class="detailHead"><b>' +
       id(r) +
       "</b><span>" +
-      (r.body ? t("自编题", "Custom puzzle") : t("一步杀", "Mate in one")) +
+      (r.body
+        ? t("自编题", "Custom puzzle")
+        : r.category === "lichess"
+          ? t("实战题", "Game")
+          : t("一步杀", "Mate in one")) +
       "</span>" +
       button("favorite", t("收藏", "Favorite"), Star, r.star) +
       button(
@@ -197,6 +218,14 @@ export function mountTactics(pause, resume, gameFen) {
       button("copy", t("复制 FEN", "Copy FEN"), Copy) +
       "</div>" +
       button("solve", t("棋盘答题", "Solve"), null, true) +
+      (!focus
+        ? button(
+            "put",
+            basket(ws).ids.includes(r.id)
+              ? t("移出题篮", "Remove")
+              : t("加入题篮", "Add to basket"),
+          )
+        : "") +
       '<div class="solution">' +
       button(
         "answer",
@@ -216,12 +245,19 @@ export function mountTactics(pause, resume, gameFen) {
         : "") +
       (!focus
         ? "<small>" +
-          (r.body
-            ? t("个人题库", "Personal library")
-            : t(
-                "静雅棋境原创 · 入门示例库",
-                "JingYaChess · Original starter set",
-              )) +
+          (r.category === "lichess"
+            ? "Lichess · " + esc(JSON.parse(r.meta).sourceId) + " · " + title(r)
+            : r.body
+              ? t("个人题库", "Personal library")
+              : t(
+                  "静雅棋境原创 · 入门示例库",
+                  "JingYaChess · Original starter set",
+                )) +
+          "</small><small>" +
+          esc(r.status || "") +
+          " · " +
+          t("已用 ", "Used ") +
+          r.used +
           "</small>"
         : "")
     );
@@ -245,7 +281,11 @@ export function mountTactics(pause, resume, gameFen) {
       (show("star") && r.star ? svg(Star) : "") +
       '</div><div class="caption meta">' +
       (show("topic") ? title(r) : "") +
-      (show("source") ? " JingYaChess" : "") +
+      (show("source")
+        ? r.category === "lichess"
+          ? " Lichess"
+          : " JingYaChess"
+        : "") +
       (show("answer") ? " " + esc(r.answer) : "") +
       "</div></button>"
     );
@@ -289,7 +329,7 @@ export function mountTactics(pause, resume, gameFen) {
             "单击预览 · 双击讲题",
             "Click to preview · Double-click to present",
           )) +
-      '</small><div class="grow"></div><input id="find080" inputmode="numeric" maxlength="7" placeholder="' +
+      '</small><div class="grow"></div><input id="find080" inputmode="numeric" maxlength="10" placeholder="' +
       t("题号", "Number") +
       '" aria-label="' +
       t("题号", "Number") +
@@ -317,9 +357,35 @@ export function mountTactics(pause, resume, gameFen) {
           t("本地题库", "LOCAL LIBRARY") +
           "</small>" +
           button("create", t("＋ 新建习题", "+ New puzzle")) +
+          button(
+            "filters",
+            t("筛选与抽题", "Filter and draw"),
+            null,
+            !!q.filter && Object.values(q.filter).some(Boolean),
+          ) +
+          button(
+            "sets",
+            t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
+          ) +
+          button("share", t("导入与分享", "Import / share")) +
+          folder("basket") +
           folder("mine") +
           folder("all") +
           folder("stars") +
+          "<small>" +
+          t("基础题库", "BASE LIBRARY") +
+          "</small>" +
+          [
+            "starter",
+            "mates",
+            "themes",
+            "mixed",
+            "endgames",
+            "lichess",
+            "extra",
+          ]
+            .map(folder)
+            .join("") +
           "<small>" +
           t("一步杀 · 按棋子", "MATE IN ONE") +
           "</small>" +
@@ -568,6 +634,20 @@ export function mountTactics(pause, resume, gameFen) {
           cfg.right = true;
           fetchRows();
         });
+      case "filters":
+      case "sets":
+      case "share":
+        return tools(ws, q, current(), a, () => fetchRows());
+      case "put": {
+        const set = basket(ws);
+        if (set.ids.includes(sel)) {
+          set.ids = set.ids.filter((x) => x !== sel);
+          set.locks = set.locks.filter((x) => x !== sel);
+        } else set.ids.push(sel);
+        return desk
+          .tactics({ op: "workspace", body: ws })
+          .then(() => (q.category === "basket" ? fetchRows() : render()));
+      }
       case "solve":
         return solve(current(), () => fetchRows());
       case "retry":

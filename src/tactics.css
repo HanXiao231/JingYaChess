@@ -589,3 +589,31 @@ dialog.studio {
 #solver select {
   max-width: 158px;
 }
+
+#curate .columns081 > section:first-child {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+#curate select {
+  max-width: 210px;
+}
+#curate hr {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  margin: 16px 0;
+}
+#curate #order083 > .bar081 {
+  border-bottom: 1px solid var(--line);
+}
+#curate #order083 button {
+  padding: 0 8px;
+}
+#tactics .folders button {
+  height: 2.45em;
+}
+#tactics .folders > small {
+  padding: 12px 6px 5px;
+}
+#preview080 .solution {
+  overflow-wrap: anywhere;
+}

@@ -50,6 +50,13 @@ export function openEditor(row, getGame, saved) {
   let doc = from || {
     fen: row?.fen || getGame(),
     title: "",
+    ...(row?.category === "lichess"
+      ? {
+          source: JSON.parse(row.meta).url,
+          tags: JSON.parse(row.meta).tags,
+          rating: JSON.parse(row.meta).rating,
+        }
+      : {}),
     questions: [question()],
     created: new Date().toISOString(),
   };

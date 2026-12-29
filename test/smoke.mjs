@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.8.2/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.8.3/静雅棋境.exe",
 );
 process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
 const app = await electron.launch({ executablePath: exe, timeout: 20000 });
