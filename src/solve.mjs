@@ -7,7 +7,9 @@ import {
 } from "./puzzle-core.mjs";
 import { t, esc, playBoard, button } from "./puzzle-editor.mjs";
 import { isEnglish } from "./language.mjs";
-import { makeSquare } from "chessops/util";
+import { destinations } from "./game.mjs";
+import { prefs } from "./ui.mjs";
+import { makeSquare, parseSquare } from "chessops/util";
 import { makeFen } from "chessops/fen";
 import { grade, engineGrade } from "./judging.mjs";
 const cache = new Map();
@@ -174,13 +176,61 @@ export function solve(row, updated) {
   function alternates() {
     return node?.children.filter((c) => c.correct !== false) || [];
   }
+  // Use the live position, never the solution tree, for move indicators.
+  function highlight(from = selected) {
+    const targets = new Set(
+      from != null && !trial && !done && prefs.hints
+        ? destinations(pos, from)
+        : [],
+    );
+    for (const square of d.querySelectorAll("#solveBoard [data-index]")) {
+      const i = +square.dataset.index;
+      square.classList.toggle("sel", i === from);
+      square.classList.toggle("target", targets.has(i));
+      square.classList.toggle(
+        "ep",
+        targets.has(i) &&
+          i === pos.epSquare &&
+          pos.board.get(from)?.role === "pawn",
+      );
+    }
+  }
+  function drawPosition(p, last) {
+    const board = find("#solveBoard");
+    board.innerHTML = playBoard(makeFen(p.toSetup()), flipped);
+    const check = p.isCheck() ? p.board.kingOf(p.turn) : null;
+    const from = last && parseSquare(last.uci.slice(0, 2));
+    const to =
+      last &&
+      (last.san?.startsWith("O-O")
+        ? from + (last.san.startsWith("O-O-O") ? -2 : 2)
+        : parseSquare(last.uci.slice(2, 4)));
+    board.querySelectorAll("[data-index]").forEach((sq, j) => {
+      const i = +sq.dataset.index;
+      sq.classList.add("sq");
+      sq.classList.toggle("dark", sq.classList.contains("dk"));
+      if (i === check) sq.classList.add("check");
+      if (i === from || i === to) sq.classList.add("last");
+      if (!trial && !done && p.board.get(i)?.color === p.turn)
+        sq.classList.add("can");
+      if (prefs.coords) {
+        for (const [kind, value] of [
+          ["rank", j % 8 === 0 && sq.dataset.square[1]],
+          ["file", j >= 56 && sq.dataset.square[0]],
+        ]) {
+          if (!value) continue;
+          const span = document.createElement("span");
+          span.className = kind;
+          span.textContent = value;
+          sq.append(span);
+        }
+      }
+    });
+    highlight();
+  }
   function paint() {
     const p = trial?.next || pos;
-    find("#solveBoard").innerHTML = playBoard(
-      makeFen(p.toSetup()),
-      flipped,
-      selected,
-    );
+    drawPosition(p, trial || history.at(-1));
     find("#who").textContent =
       p.turn === "white"
         ? t("白方走", "White to move")
@@ -346,7 +396,13 @@ export function solve(row, updated) {
   boardDrag(
     d,
     (i) => !pending && !trial && !done && pos.board.get(i)?.color === pos.turn,
+    highlight,
     (from, sq) => {
+      selected = undefined;
+      if (!sq || !destinations(pos, from).includes(+sq.dataset.index)) {
+        highlight();
+        return;
+      }
       selected = from;
       sq.click();
     },
@@ -357,18 +413,16 @@ export function solve(row, updated) {
     try {
       const sq = e.target.closest("[data-index]");
       if (sq && !trial && !done) {
-        if (selected == null) {
-          selected = +sq.dataset.index;
-          paint();
-          return;
-        }
         const from = selected,
           to = +sq.dataset.index;
-        selected = undefined;
-        if (from === to) {
-          paint();
+        if (pos.board.get(to)?.color === pos.turn) {
+          selected = from === to ? undefined : to;
+          highlight();
           return;
         }
+        selected = undefined;
+        highlight();
+        if (from == null || !destinations(pos, from).includes(to)) return;
         await play(
           makeSquare(from) +
             makeSquare(to) +
@@ -420,10 +474,7 @@ export function solve(row, updated) {
           const p = trial.next.clone(),
             m = trial.entry.children[0];
           p.play(decode(p, m.uci).move);
-          find("#solveBoard").innerHTML = playBoard(
-            makeFen(p.toSetup()),
-            flipped,
-          );
+          drawPosition(p, m);
           find("#result082").textContent = "↳ " + m.san + " " + (m.note || "");
           return;
         }

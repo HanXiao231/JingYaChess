@@ -618,9 +618,19 @@ dialog.studio {
   overflow-wrap: anywhere;
 }
 
+#solveBoard .diagram {
+  container-type: inline-size;
+}
+#solveBoard .sq.target.ep::after {
+  inset: 0;
+  background: none;
+  border: 0.84cqw solid #232a2355;
+}
+#solveBoard .sq.target:hover {
+  box-shadow: inset 0 0 0 3px #fff9;
+}
 #solveBoard [data-index] {
   touch-action: none;
-  cursor: grab;
   user-select: none;
 }
 #tactics .puzzle.moving {
