@@ -28,7 +28,7 @@ export function topic(r) {
   const m = JSON.parse(r.meta),
     parts = m.tags.split(" ");
   const k = Object.keys(tags).find((k) => parts.includes(k));
-  return (k ? t(...tags[k]) : t("综合", "Mixed")) + " · " + m.rating;
+  return k ? t(...tags[k]) : t("综合", "Mixed");
 }
 export const emptyWorkspace = () => ({
   active: 0,
@@ -79,13 +79,9 @@ export function tools(ws, query, selected, tab, refresh) {
       .join("") +
     "</select>";
   const filters = [
-    ["min", "最低题分", "Min rating"],
-    ["max", "最高题分", "Max rating"],
     ["pieces", "最多棋子", "Max pieces"],
     ["steps", "最多半步", "Max plies"],
     ["plays", "最低作答次数", "Min plays"],
-    ["pop", "最低好评", "Min popularity"],
-    ["dev", "最大评分偏差", "Max deviation"],
   ];
   const states = [
     ["active", t("正常", "Active")],
@@ -200,13 +196,7 @@ export function tools(ws, query, selected, tab, refresh) {
           "number",
         ) +
         "</div>" +
-        button("draw", t("重抽未锁定题", "Replace unlocked items")) +
-        "<p>" +
-        t(
-          "题分表示题目难度。评分缺失时不参与分数筛选。",
-          "Ratings describe puzzles. Unrated positions do not match rating ranges.",
-        ) +
-        "</p>";
+        button("draw", t("重抽未锁定题", "Replace unlocked items"));
     } else if (tab === "sets") {
       target.innerHTML =
         input("name083", "题篮名称", "Basket name", b.name) +
@@ -372,7 +362,8 @@ export function tools(ws, query, selected, tab, refresh) {
           ws.presets.splice(j, 1);
           break;
         case "load":
-          filter = ws.presets[j].filter;
+          filter = { ...ws.presets[j].filter };
+          for (const k of ["min", "max", "dev", "pop"]) delete filter[k];
           return paint();
         case "draw": {
           const n = +val("drawCount"),

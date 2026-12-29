@@ -1,5 +1,6 @@
+import { basketDrag } from "./gestures.mjs";
 import { openEditor, esc } from "./puzzle-editor.mjs";
-import {openSheet} from "./sheet-ui.mjs";
+import { openSheet } from "./sheet-ui.mjs";
 import { topic, basket, emptyWorkspace, tools } from "./curate.mjs";
 import { solve } from "./solve.mjs";
 import { piece } from "./pieces.mjs";
@@ -126,6 +127,17 @@ export function mountTactics(pause, resume, gameFen) {
     q = { category: "stars", side: "", number: "", page: 0 };
   else if (localStorage.tacticsStart === "all")
     q = { category: "all", side: "", number: "", page: 0 };
+  for (const k of ["min", "max", "dev", "pop"])
+    if (q.filter) delete q.filter[k];
+  let folderTop = 0;
+  root.addEventListener(
+    "scroll",
+    (e) => {
+      if (!root.hidden && e.target.matches?.(".folders"))
+        folderTop = e.target.scrollTop;
+    },
+    true,
+  );
   let lastScroll = 0;
   const persist = () => {
     localStorage.setItem(key, JSON.stringify(cfg));
@@ -160,6 +172,9 @@ export function mountTactics(pause, resume, gameFen) {
     const req = ++serial;
     try {
       ws ??= (await desk.tactics({ op: "workspace" })) || emptyWorkspace();
+      for (const p of ws.presets)
+        for (const k of ["min", "max", "pop", "dev"])
+          if (p.filter) delete p.filter[k];
       let result = await desk.tactics({
         ...q,
         ids: q.category === "basket" ? basket(ws).ids : [],
@@ -296,6 +311,8 @@ export function mountTactics(pause, resume, gameFen) {
   }
   function render(reset = false) {
     if (!data) return;
+    if (!root.hidden && root.querySelector(".folders")?.clientHeight)
+      folderTop = root.querySelector(".folders").scrollTop;
     const scroll = reset ? 0 : ($("puzzles")?.scrollTop ?? lastScroll);
     lastScroll = scroll;
     const name = (k) => t(...folderNames[k]);
@@ -325,10 +342,10 @@ export function mountTactics(pause, resume, gameFen) {
       data.total +
       '</span><small class="browseHint">' +
       (cfg.reverse
-        ? t("单击讲题 · 双击预览", "Click to present · Double-click to preview")
+        ? t("单击答题 · 双击预览", "Click to solve · Double-click to preview")
         : t(
-            "单击预览 · 双击讲题",
-            "Click to preview · Double-click to present",
+            "单击预览 · 双击答题",
+            "Click to preview · Double-click to solve",
           )) +
       '</small><div class="grow"></div><input id="find080" inputmode="numeric" maxlength="10" placeholder="' +
       t("题号", "Number") +
@@ -368,7 +385,8 @@ export function mountTactics(pause, resume, gameFen) {
             "sets",
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
-          button("sheet",t("组卷与打印","Worksheets")) + button("share", t("导入与分享", "Import / share")) +
+          button("sheet", t("组卷与打印", "Worksheets")) +
+          button("share", t("导入与分享", "Import / share")) +
           folder("basket") +
           folder("mine") +
           folder("all") +
@@ -443,6 +461,8 @@ export function mountTactics(pause, resume, gameFen) {
         cfg.cols = +e.target.value;
         render();
       };
+    const folders = root.querySelector(".folders");
+    if (folders) folders.scrollTop = folderTop;
     if ($("puzzles")) {
       $("puzzles").scrollTop = scroll;
       root.querySelector("[data-act=prev]").disabled = !q.page;
@@ -481,7 +501,7 @@ export function mountTactics(pause, resume, gameFen) {
         check(
           "reverse",
           cfg.reverse,
-          t("单击讲题，双击预览", "Click to present"),
+          t("单击答题，双击预览", "Click to solve"),
         ) +
         "<label>" +
         t("字号", "Font") +
@@ -596,7 +616,35 @@ export function mountTactics(pause, resume, gameFen) {
       render();
     });
   }
-  let clickTimer;
+  let clickTimer,
+    savingOrder = false;
+  basketDrag(
+    root,
+    () => !savingOrder && q.category === "basket",
+    async (from, to, after) => {
+      clearTimeout(clickTimer);
+      const set = basket(ws),
+        previous = set.ids;
+      if (!previous.includes(from) || !previous.includes(to)) return;
+      const ids = previous.filter((i) => i !== from);
+      ids.splice(ids.indexOf(to) + Number(after), 0, from);
+      savingOrder = true;
+      set.ids = ids;
+      try {
+        await desk.tactics({ op: "workspace", body: ws });
+        if (q.category === "basket" && basket(ws) === set) {
+          const scroll = $("puzzles")?.scrollTop;
+          await fetchRows();
+          if ($("puzzles")) $("puzzles").scrollTop = scroll || 0;
+        }
+      } catch (e) {
+        set.ids = previous;
+        alert(e.message);
+      } finally {
+        savingOrder = false;
+      }
+    },
+  );
   root.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -614,15 +662,9 @@ export function mountTactics(pause, resume, gameFen) {
       b.classList.add("selected");
       drawDetail();
       clearTimeout(clickTimer);
-      if (cfg.reverse && e.detail === 1)
-        clickTimer = setTimeout(() => {
-          focus = true;
-          render();
-        }, 320);
-      if ((!cfg.reverse && e.detail === 2) || e.detail === 0) {
-        focus = true;
-        render();
-      }
+      const enter = () => solve(current(), () => fetchRows());
+      if (cfg.reverse && e.detail === 1) clickTimer = setTimeout(enter, 320);
+      if ((!cfg.reverse && e.detail === 2) || e.detail === 0) enter();
       return;
     }
     const a = b.dataset.act;
@@ -635,7 +677,8 @@ export function mountTactics(pause, resume, gameFen) {
           cfg.right = true;
           fetchRows();
         });
-      case "sheet": return openSheet(basket(ws).ids,current());
+      case "sheet":
+        return openSheet(basket(ws).ids, current());
       case "filters":
       case "sets":
       case "share":
@@ -721,6 +764,8 @@ export function mountTactics(pause, resume, gameFen) {
     clearTimeout(clickTimer);
     if (active === !root.hidden) return;
     document.body.classList.toggle("browsing", active);
+    if (!active && root.querySelector(".folders"))
+      folderTop = root.querySelector(".folders").scrollTop;
     root.hidden = !active;
     $("gamesTab").classList.toggle("chosen", !active);
     $("tacticsTab").classList.toggle("chosen", active);

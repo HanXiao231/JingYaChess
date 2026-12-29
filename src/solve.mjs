@@ -38,6 +38,7 @@ const menu = (id, items, v) =>
     )
     .join("") +
   "</select>";
+import { boardDrag } from "./gestures.mjs";
 export function solve(row, updated) {
   const doc = row.body
     ? JSON.parse(row.body)
@@ -263,10 +264,6 @@ export function solve(row, updated) {
         ? ""
         : done
           ? t("完成", "Complete") +
-            " · " +
-            q.points +
-            " " +
-            t("分", "pts") +
             (pos.isCheckmate() && step < (q.limit || 1)
               ? t(" · 更短解", " · Shorter mate")
               : "")
@@ -346,6 +343,14 @@ export function solve(row, updated) {
       paint();
     } else await submit();
   }
+  boardDrag(
+    d,
+    (i) => !pending && !trial && !done && pos.board.get(i)?.color === pos.turn,
+    (from, sq) => {
+      selected = from;
+      sq.click();
+    },
+  );
   d.onclick = async (e) => {
     if (pending) return;
     pending = true;
@@ -442,20 +447,14 @@ export function solve(row, updated) {
           engine = rows
             .map((r) => {
               const p = pos.clone();
-              return (
-                (r.kind === "mate"
-                  ? "#" + r.value
-                  : (r.value / 100).toFixed(2)) +
-                "  " +
-                r.pv
-                  .slice(0, 6)
-                  .map((u) => {
-                    const m = decode(p, u);
-                    p.play(m.move);
-                    return m.san;
-                  })
-                  .join(" ")
-              );
+              return r.pv
+                .slice(0, 6)
+                .map((u) => {
+                  const m = decode(p, u);
+                  p.play(m.move);
+                  return m.san;
+                })
+                .join(" ");
             })
             .join("\n");
           break;

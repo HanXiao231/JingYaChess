@@ -97,6 +97,9 @@ async function run(scale, again = false) {
       () => document.querySelectorAll(".puzzle").length === 16,
     );
     await p.dblclick('[data-pid="2"]');
+    await p.waitForSelector("#solver");
+    await click("#solver [data-do=close]");
+    await click("[data-act=focus]");
     await p.waitForSelector(".present");
     await click("[data-act=answer]");
     assert.ok((await p.textContent(".solution b")).includes("#"));

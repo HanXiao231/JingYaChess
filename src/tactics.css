@@ -617,3 +617,26 @@ dialog.studio {
 #preview080 .solution {
   overflow-wrap: anywhere;
 }
+
+#solveBoard [data-index] {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+#tactics .puzzle.moving {
+  opacity: 0.45;
+}
+.drag090,
+.insert090 {
+  position: fixed;
+  z-index: 20000;
+  pointer-events: none;
+  background: #92e2bf;
+  color: #152e29;
+  border-radius: 4px;
+}
+.drag090 {
+  padding: 8px 14px;
+  box-shadow: 0 2px 10px #0008;
+  font-weight: bold;
+}

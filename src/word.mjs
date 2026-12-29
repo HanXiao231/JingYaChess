@@ -1,0 +1,219 @@
+// Native Word tables, editable captions and shared high-resolution PNG parts.
+import { zipSync, strToU8 } from "fflate";
+import { diagram } from "./worksheet.mjs";
+const escape = (s) =>
+  String(s)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+const tw = (mm) => Math.round((mm * 1440) / 25.4);
+const rel =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const drawing = "http://schemas.openxmlformats.org/drawingml/2006/";
+const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
+async function raster(item, o, mm) {
+  const n = Math.max(540, Math.min(2200, Math.ceil((mm * 300) / 25.4)));
+  const svg = diagram(item, o).replace(
+    "<svg ",
+    '<svg width="' + n + '" height="' + n + '" ',
+  );
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, n, n);
+  ctx.drawImage(img, 0, 0, n, n);
+  return new Uint8Array(
+    await (await new Promise((resolve) => c.toBlob(resolve))).arrayBuffer(),
+  );
+}
+function para(text, size = 18, mm = 4.5, bold = false, raw = false) {
+  return (
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="' +
+    (raw ? 240 : tw(mm)) +
+    '" w:lineRule="' +
+    (raw ? "auto" : "exact") +
+    '"/><w:jc w:val="center"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Microsoft YaHei"/><w:color w:val="233F40"/><w:sz w:val="' +
+    size +
+    '"/>' +
+    (bold ? "<w:b/>" : "") +
+    "</w:rPr>" +
+    (raw ? text : '<w:t xml:space="preserve">' + escape(text) + "</w:t>") +
+    "</w:r></w:p>"
+  );
+}
+function picture(id, seq, mm) {
+  const extent =
+    'cx="' + Math.round(mm * 36000) + '" cy="' + Math.round(mm * 36000) + '"';
+  return para(
+    '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ' +
+      extent +
+      '/><wp:docPr id="' +
+      seq +
+      '" name="Board ' +
+      seq +
+      '"/><a:graphic><a:graphicData uri="' +
+      drawing +
+      'picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' +
+      seq +
+      '" name="Board"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId' +
+      id +
+      '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ' +
+      extent +
+      '/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>',
+    2,
+    mm + 1,
+    false,
+    true,
+  );
+}
+export async function word(items, o, l, labels) {
+  const files = {},
+    images = [],
+    pageParts = [];
+  const mm = l.size * (o.coords ? 546 / 512 : 1);
+  for (const [i, item] of items.entries()) {
+    files["word/media/" + i + ".png"] = await raster(item, o, mm);
+    images.push(
+      '<Relationship Id="rId' +
+        i +
+        '" Type="' +
+        rel +
+        '/image" Target="media/' +
+        i +
+        '.png"/>',
+    );
+  }
+  const nx = l.cutX ? 2 : 1,
+    ny = l.cutY ? 2 : 1,
+    cols = o.cols * nx;
+  const cw = (l.width - 2) / cols;
+  let seq = 0;
+  for (const [page, copies] of l.pages.entries()) {
+    let table =
+      '<w:tbl><w:tblPr><w:tblW w:w="' +
+      tw(l.width - 2) +
+      '" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblCellMar>' +
+      ["top", "bottom", "left", "right"]
+        .map((k) => "<w:" + k + ' w:w="0" w:type="dxa"/>')
+        .join("") +
+      "</w:tblCellMar></w:tblPr><w:tblGrid>" +
+      ('<w:gridCol w:w="' + tw(cw) + '"/>').repeat(cols) +
+      "</w:tblGrid>";
+    for (let y = 0; y < ny; y++) {
+      const tr = (h) =>
+        '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="' +
+        tw(h) +
+        '" w:hRule="exact"/></w:trPr>';
+      function cell(x, span, content, bottom = false) {
+        const border = (k) =>
+          "<w:" + k + ' w:val="dashed" w:sz="5" w:color="879590"/>';
+        return (
+          '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="' +
+          tw(cw * span) +
+          '"/><w:gridSpan w:val="' +
+          span +
+          '"/><w:tcBorders>' +
+          (x === o.cols && nx === 2 ? border("left") : "") +
+          (bottom && y === 0 && ny === 2 ? border("bottom") : "") +
+          '</w:tcBorders><w:vAlign w:val="center"/></w:tcPr>' +
+          content +
+          "</w:tc>"
+        );
+      }
+      const head = l.header + l.margin - 1;
+      table += tr(head);
+      for (let x = 0; x < nx; x++)
+        table += cell(
+          x * o.cols,
+          o.cols,
+          para(o.title, 28, 7, true) + para(labels.fields, 18, 5),
+        );
+      table += "</w:tr>";
+      const h = (l.height / ny - head - l.footer - 3 / ny) / o.rows;
+      for (let r = 0; r < o.rows; r++) {
+        table += tr(h);
+        for (let x = 0; x < cols; x++) {
+          const slot =
+            copies[y * nx + Math.floor(x / o.cols)].cells[
+              r * o.cols + (x % o.cols)
+            ];
+          let content = "<w:p/>";
+          if (slot) {
+            const i = slot.index,
+              label = labels.cells[i];
+            content =
+              para(label.title, 18, 5, true) +
+              (label.prompt ? para(label.prompt, 16, 4) : "") +
+              picture(i, ++seq, mm);
+            content += o.teacher
+              ? para(label.answer, 16, 4)
+              : para("_".repeat(Math.floor((cw - 10) / 1.8)), 17, 5).repeat(
+                  o.lines,
+                );
+          }
+          table += cell(x, 1, content, r === o.rows - 1 && !l.footer);
+        }
+        table += "</w:tr>";
+      }
+      if (l.footer) {
+        table += tr(l.footer);
+        for (let x = 0; x < nx; x++)
+          table += cell(
+            x * o.cols,
+            o.cols,
+            para(page + 1 + " / " + l.pages.length, 14, 4),
+            true,
+          );
+        table += "</w:tr>";
+      }
+    }
+    pageParts.push(table + "</w:tbl>");
+  }
+  const gap = para('<w:br w:type="page"/>', 2, 0.5, false, true);
+  const section =
+    '<w:sectPr><w:pgSz w:w="' +
+    tw(l.width) +
+    '" w:h="' +
+    tw(l.height) +
+    '" w:orient="' +
+    (l.width > l.height ? "landscape" : "portrait") +
+    '"/><w:pgMar w:top="56" w:right="56" w:bottom="56" w:left="56" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
+  files["word/document.xml"] = strToU8(
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="' +
+      rel +
+      '" xmlns:wp="' +
+      drawing +
+      'wordprocessingDrawing" xmlns:a="' +
+      drawing +
+      'main" xmlns:pic="' +
+      drawing +
+      'picture"><w:body>' +
+      pageParts.join(gap) +
+      para("", 2, 0.5) +
+      section +
+      "</w:body></w:document>",
+  );
+  files["word/_rels/document.xml.rels"] = strToU8(
+    '<Relationships xmlns="' +
+      pkg +
+      '">' +
+      images.join("") +
+      "</Relationships>",
+  );
+  files["_rels/.rels"] = strToU8(
+    '<Relationships xmlns="' +
+      pkg +
+      '"><Relationship Id="rId1" Type="' +
+      rel +
+      '/officeDocument" Target="word/document.xml"/></Relationships>',
+  );
+  files["[Content_Types].xml"] = strToU8(
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  return zipSync(files, { level: 1 });
+}

@@ -48,7 +48,8 @@ for (const again of [false, true]) {
     await cmd("edit");
     assert.equal(await p.inputValue("[data-key=title]"), "Test <b>title</b>");
     await act("go:0,1,0");
-    assert.ok(await p.isVisible("[data-key=score]"));
+    assert.ok(await p.isVisible("[data-key=note]"));
+    assert.equal(await p.locator("[data-key=score],[data-key=points],[data-key=rating]").count(),0);
     await act("ask:1");
     assert.equal(await p.inputValue("[data-key=en]"), "Question 2");
     assert.match(await p.textContent("#tree081"), /d4/);

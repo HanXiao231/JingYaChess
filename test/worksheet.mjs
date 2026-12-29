@@ -61,16 +61,22 @@ try {
   }
   for (const teacher of [false, true]) {
     if (teacher) await btn("teacher");
-    for (const format of ["html", "pdf"]) {
-      await btn(format);
-      await p.waitForSelector("[data-sheet=" + format + "]:enabled");
+    for (const format of ["html", "pdf", "docx", "svg", "png", "jpg"]) {
+      if (["png", "jpg", "svg"].includes(format)) {
+        await p.selectOption("#image090", format.toUpperCase());
+        await btn("image");
+        await p.waitForSelector("[data-sheet=image]:enabled");
+      } else {
+        await btn(format);
+        await p.waitForSelector("[data-sheet=" + format + "]:enabled");
+      }
       const file = path.join(
         dir,
         (teacher ? "Teacher-Key" : "Student-Worksheet") + "." + format,
       );
       console.log(await p.textContent("#sheet090 .note"));
       assert.ok(fs.existsSync(file));
-      if (format === "html")
+      if (format === "html" || format === "svg")
         assert.equal(
           fs
             .readFileSync(file, "utf8")
@@ -78,6 +84,40 @@ try {
           teacher,
         );
     }
+  }
+  await p.click("#library090 summary");
+  await p.fill("#name090", "Frozen");
+  await btn("snapshot");
+  await btn("del:0");
+  await p.click("#library090 summary");
+  await btn("loadLayout");
+  assert.equal(
+    await p.locator(".order").count(),
+    process.env.JY_SAMPLE ? 4 : 5,
+  );
+  await btn("classic");
+  await btn("break:1");
+  assert.equal(await p.locator(".slot").count(), 1);
+  for (const ext of ["docx", "pdf"]) {
+    const file = process.env.JY_REFERENCE
+      ? path.resolve("mate2." + ext)
+      : path.join(dir, "Student-Worksheet." + ext);
+    await p.click("#library090 summary");
+    await p.setInputFiles("#detect090", file);
+    await p.waitForFunction(
+      () =>
+        !document
+          .querySelector("#sheet090 .note")
+          .textContent.includes("正在识别"),
+    );
+    console.log(
+      ext,
+      await p.textContent("#sheet090 .note"),
+      await p.inputValue("[data-key=title]"),
+      await p.locator(".slot").count(),
+    );
+    assert.match(await p.textContent("#sheet090 .note"), /已估算/);
+    assert.equal(await p.locator(".slot").count(), 8);
   }
   await btn("exit");
   assert.deepEqual(errors, []);

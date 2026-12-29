@@ -9,7 +9,7 @@ import { mark } from "./src/pieces.mjs";
 import catalog from "./tactics.cjs";
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid version");
-const dest = "release/静雅棋境-" + version;
+const dest = process.env.JY_BUILD_DIR || "release/静雅棋境-" + version;
 if (["本地数据", "棋谱库"].some((dir) => fs.existsSync(path.join(dest, dir))))
   throw Error("请用干净的新版本目录构建，避免混入已有备课数据");
 const out = dest + "/resources/app";
@@ -26,6 +26,8 @@ catalog.buildCatalog(out + "/starter.sqlite", [
   ...JSON.parse(fs.readFileSync("src/lichess-base.json", "utf8")),
 ]);
 fs.cpSync("model", dest + "/model", { recursive: true });
+for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"])
+  fs.copyFileSync("node_modules/pdfjs-dist/build/" + f, out + "/" + f);
 fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
@@ -86,6 +88,8 @@ if (process.argv.includes("--dist")) {
 }
 fs.cpSync("examples", dest + "/示例棋谱", { recursive: true });
 for (const [name, lic] of Object.entries({
+  pdfjs: "pdfjs-dist/LICENSE",
+  fflate: "fflate/LICENSE",
   dompurify: "dompurify/LICENSE",
   chessops: "chessops/LICENSE.txt",
   result: "@badrap/result/LICENSE",

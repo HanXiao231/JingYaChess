@@ -173,7 +173,6 @@ export function openEditor(row, getGame, saved) {
         button("remove", t("删除分支", "Delete branch")) +
         "</div>" +
         field("node", "note", t("本步讲解 / 错因", "Move note / error")) +
-        field("node", "score", t("本步分值", "Move score"), "number") +
         field("node", "hint", t("本步提示", "Hint")) +
         "<label>" +
         t("教学评价", "Move rating") +
@@ -344,7 +343,6 @@ export function openEditor(row, getGame, saved) {
       "</details>" +
       '<div class="pair081">' +
       detail("difficulty", t("难度 1–10", "Level 1–10"), "number") +
-      detail("points", t("分值", "Points"), "number") +
       "</div>" +
       "<details><summary>" +
       t("导入 PGN · 选择主线起点", "Import PGN from main line") +
@@ -360,7 +358,6 @@ export function openEditor(row, getGame, saved) {
         ["number", "自编号", "Reference"],
         ["folder", "目录", "Folder"],
         ["tags", "主题和标签", "Themes and tags"],
-        ["rating", "原始分", "Rating"],
         ["author", "作者", "Author"],
         ["source", "来源 / 链接", "Source / URL"],
         ["page", "教材章节与页码", "Chapter and page"],
@@ -465,12 +462,8 @@ export function openEditor(row, getGame, saved) {
           if (find("#line081").value.trim())
             throw Error(t("请先追加输入的着法", "Add the entered line first"));
           const item = makeRecord(doc);
-          if (
-            item.questions.some(
-              (q) => q.difficulty < 1 || q.difficulty > 10 || q.points < 0,
-            )
-          )
-            throw Error(t("检查难度和分值", "Check level and points"));
+          if (item.questions.some((q) => q.difficulty < 1 || q.difficulty > 10))
+            throw Error(t("检查难度", "Check level"));
           if (cmd === "duplicate") {
             delete item.id;
             delete item.rev;
