@@ -1,5 +1,9 @@
 # 静雅棋境 · Windows x64
 
+静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，后续版本计划加入英文切换。
+
+[English](#english)
+
 [下载 Windows 版](https://github.com/HanXiao231/JingYaChess/releases) · [GitHub 入门](docs/08-GitHub使用指南.md) · [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
 
 离线教学版为 0.7.1。启动 release/静雅棋境-0.7.1/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
@@ -31,3 +35,40 @@ prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重�
 完整 Windows ZIP 解压验证后，可用 pwsh -File pack-extras.ps1 生成独立引擎包、识别资源包、源码和 SHA256 清单。资源包的 engine 或 model 文件夹应与静雅棋境.exe 同级。
 
 样式档案见 model/来源说明.txt。开局转置表由 node openings/build-index.mjs 从本地 all.tsv 重建。
+
+## English
+
+### JingYaChess for Windows x64
+
+JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
+
+**Interface language** — Version 0.7.1 uses Simplified Chinese. A future version will let you switch to English in Settings. Simplified Chinese will remain the default.
+
+### Download and run
+
+1. Open [Releases](https://github.com/HanXiao231/JingYaChess/releases) and download `JingYaChess-0.7.1-Windows-x64.zip` under **Assets**.
+2. Extract the entire archive into a separate folder. Keep your existing game library and local files.
+3. Run `静雅棋境.exe`. For a sample lesson, open `examples/静雅课堂-意大利开局三讲.jyq`.
+
+The complete package runs offline. Separate engine and recognition packs are available for restoring missing resources. Place the extracted `engine` or `model` folder next to the executable.
+
+### Build and test
+
+Use Windows x64, PowerShell, Node.js 26 and npm. Initial setup needs internet access to download dependencies and verify the Electron 45.8.2 and Stockfish 19 archives.
+
+```powershell
+npm.cmd ci
+.\prepare.ps1
+npm.cmd test
+npm.cmd run dist
+npm.cmd run smoke
+npm.cmd run check-release
+```
+
+Close the app before packaging. Use a clean output folder. Run UI tests only on a disposable copy. Set `CHESS_EXE` to its executable path. Playwright drives the app with isolated test files under `.build`. After verifying the Windows archive, run `pwsh -File pack-extras.ps1` to produce separate resources, source and SHA256 checksums.
+
+### Licensing and offline resources
+
+JingYaChess uses [GPL-3.0-or-later](LICENSE). Dependencies include chessops for rules and PGN, Lucide for icons, DOMPurify for rich text and @badrap/result for result handling. Stockfish 19 runs as a separate UCI process with its source and license in the engine folder. Opening data comes from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) under CC0. See `openings/revision.txt` for the revision.
+
+Screenshot recognition uses local templates generated from original SVG pieces and features extracted locally from Segoe UI Symbol. No font files are redistributed. See `model/来源说明.txt` for the style references.
