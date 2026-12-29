@@ -1,5 +1,5 @@
 // Keep tap, click and drag separate; pointer capture starts only after intent.
-export function boardDrag(dialog, canPick, highlight, drop) {
+export function boardDrag(dialog, canPick, highlight, drop, selector = "#solveBoard [data-index]") {
   let drag,
     ignore = false;
   function stop() {
@@ -12,7 +12,7 @@ export function boardDrag(dialog, canPick, highlight, drop) {
   dialog.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     ignore = false;
-    const square = e.target.closest("#solveBoard [data-index]"),
+    const square = e.target.closest(selector),
       icon = square?.querySelector("svg");
     if (!icon || !canPick(+square.dataset.index)) return;
     highlight(+square.dataset.index);
@@ -52,8 +52,8 @@ export function boardDrag(dialog, canPick, highlight, drop) {
     ignore = true;
     const sq = document
       .elementFromPoint(e.clientX, e.clientY)
-      ?.closest("#solveBoard [data-index]");
-    drop(from, sq);
+      ?.closest(selector);
+    drop(from, sq && dialog.contains(sq) ? sq : null);
   });
   dialog.addEventListener(
     "click",

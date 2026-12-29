@@ -1,3 +1,4 @@
+import { lecture } from "./lecture.mjs";
 import { caption } from "./topics.cjs";
 import { pageImage } from "./page-image.mjs";
 import { recognize } from "./template.mjs";
@@ -105,9 +106,9 @@ function pageHtml(items, o, l, i) {
   }
   return html + "</div>";
 }
-export async function openSheet(ids, selected) {
+export async function openSheet(ids, selected, supplied) {
   const en = isEnglish();
-  let rows = [];
+  let rows = structuredClone(supplied || []);
   if (ids.length > 200)
     return alert(t("请每次选择至多 200 题", "Select up to 200 puzzles"));
   if (!ids.length && selected) rows = [selected];
@@ -230,6 +231,7 @@ export async function openSheet(ids, selected) {
         )
         .join("") +
       '<div style="flex:1"></div>' +
+      (document.getElementById("lecture") ? "" : btn("lecture", t("课堂","Teach"))) +
       btn("guide", t("向导", "Guide")) +
       btn("simple", simple ? t("专业", "Advanced") : t("简洁", "Simple")) +
       btn("student", t("学生卷", "Student")) +
@@ -462,6 +464,7 @@ export async function openSheet(ids, selected) {
     if (!action) return;
     const [a, n] = action.split(":"),
       j = Number(n);
+    if (a === "lecture") return lecture(rows,rows[0]?.id);
     if (a === "exit") return d.close();
     if (a === "simple") {
       simple = !simple;

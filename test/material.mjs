@@ -1,3 +1,4 @@
+import { sample } from "./lecture-material.mjs";
 import { _electron as electron } from "playwright-core";
 import fs from "node:fs";
 import assert from "node:assert/strict";
@@ -6,7 +7,7 @@ const dir = fs.mkdtempSync(path.resolve(".build/scan091-"));
 const app = await electron.launch({
   executablePath:
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-0.9.1/静雅棋境.exe"),
+    path.resolve("release/静雅棋境-0.9.2/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {
@@ -33,7 +34,9 @@ try {
   );
   console.log("Combined filter passed");
   await cmd("materials");
-  const input = process.env.JY_REF;
+  const input =
+    process.env.JY_REF ||
+    (process.env.JY_FIXTURE && (await sample(app, p, dir)));
   if (input) {
     await p.waitForSelector("#pages091 [data-do=report]");
     await p.setInputFiles("#files091", input);

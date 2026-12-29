@@ -45,7 +45,7 @@ export function playBoard(f, flipped, selected) {
     },
   );
 }
-export function openEditor(row, getGame, saved) {
+export function openEditor(row, getGame, saved, draftId = "new") {
   const from = row?.body ? JSON.parse(row.body) : null;
   let doc = from || {
     fen: row?.fen || getGame(),
@@ -62,7 +62,7 @@ export function openEditor(row, getGame, saved) {
   };
   if (!from && row?.answer)
     insertLine(doc.fen, doc.questions[0].root, [], row.answer);
-  const draftKey = "editor081-" + (from?.id || "new");
+  const draftKey = "editor081-" + (from?.id || draftId);
   const d = document.createElement("dialog");
   d.className = "studio";
   d.id = "author";

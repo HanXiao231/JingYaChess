@@ -98,4 +98,4 @@ function caption(row, en, mode = "auto") {
   }
   return "";
 }
-module.exports = { tags, groups, matches, caption };
+module.exports = { topics, tags, groups, matches, caption };

@@ -102,16 +102,26 @@ export function readHeader(lines, box) {
         .find(Boolean) || "",
     sourceId: header.match(/ID[:：]\s*([\w-]+)/i)?.[1] || "",
     tags: tagText(header),
-    side: /黑(方)?先|black to move/i.test(header)
+    side: /黑\s*(?:方\s*)?先|black to move/i.test(header)
       ? "b"
-      : /白(方)?先|white to move/i.test(header)
+      : /白\s*(?:方\s*)?先|white to move/i.test(header)
         ? "w"
         : "",
   };
 }
 export function readKey(lines, keys) {
   for (const el of lines) {
-    const nr = el.text.match(/第\s*(\d+)\s*题/);
+    // PDF fonts can split a label into separate glyphs. Keep matches on the same baseline.
+    const label = /^第\s*\d*$/.test(el.text.trim())
+      ? lines
+          .filter(
+            (x) => x.x >= el.x && x.x < el.x + 180 && Math.abs(x.y - el.y) < 7,
+          )
+          .sort((a, b) => a.x - b.x)
+          .map((x) => x.text)
+          .join("")
+      : el.text;
+    const nr = label.match(/第\s*(\d+)\s*题/);
     if (!nr) continue;
     const game = lines
       .filter(
@@ -123,7 +133,7 @@ export function readKey(lines, keys) {
       .map((x) => x.text.trim())
       .join(" ");
     if (!game) continue;
-    const id = el.text.match(/ID[:：]\s*([\w-]+)/i)?.[1];
+    const id = label.match(/ID[:：]\s*([\w-]+)/i)?.[1];
     const key = id ? "id" + id : "n" + nr[1];
     keys.set(key, keys.has(key) ? null : game);
   }
@@ -220,7 +230,7 @@ async function* pages(file) {
               i.transform[4],
               i.transform[5],
             );
-            return { x, y, text: i.str.trim() };
+            return { x, y, text: i.str.normalize("NFKC").trim() };
           });
         await page.render({
           canvasContext: c.getContext("2d", { willReadFrequently: true }),
