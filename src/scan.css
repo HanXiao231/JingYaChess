@@ -1,0 +1,271 @@
+#scan {
+  color: var(--mint);
+  font-size: 13px;
+  height: 28px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+}
+dialog:has(#scanner) {
+  width: min(1140px, 96vw);
+  padding: 17px;
+}
+dialog:has(#scanner) #content {
+  max-height: calc(100vh - 168px);
+  margin-top: 6px;
+}
+#scanner {
+  font-size: 14px;
+}
+#scanner button {
+  font-size: 14px;
+  padding: 0 10px;
+  height: 33px;
+}
+#scanner .row {
+  gap: 6px;
+  min-height: 39px;
+}
+#scanner .row button {
+  flex: none;
+}
+#scanTools {
+  justify-content: flex-start !important;
+  flex-wrap: wrap;
+}
+#scanState {
+  padding-left: 6px;
+  color: var(--mint);
+  flex: 1;
+}
+#scanEmpty {
+  text-align: center;
+  font-size: 18px;
+  border: 1px dashed #586864;
+  border-radius: 12px;
+  margin: 14px 0;
+  background: #182021;
+  padding: 9vh 0;
+  line-height: 2;
+}
+#scanCompare {
+  display: grid;
+  grid-template-columns: 1fr 1fr 269px;
+  gap: 16px;
+}
+#scanCompare section {
+  min-width: 0;
+}
+#scanCompare strong {
+  margin-right: auto;
+}
+#scanSource,
+#scanGrid {
+  aspect-ratio: 1;
+  width: 100%;
+  background: #101315;
+  overflow: hidden;
+  border-radius: 6px;
+  display: grid;
+}
+#scanSource {
+  place-items: center;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+}
+#scanSource canvas {
+  max-width: 100%;
+  max-height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+#scanGrid {
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+}
+#scanGrid button {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--light);
+  border-radius: 0;
+  position: relative;
+  padding: 0;
+  display: block;
+  color: #392919;
+}
+#scanGrid .dark {
+  background: var(--dark);
+}
+#scanGrid svg,
+#scanPieces svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#scanGrid small {
+  position: absolute;
+  font: bold 10px Segoe UI;
+}
+#scanGrid .rank {
+  left: 2px;
+  top: 0;
+}
+#scanGrid .file {
+  right: 2px;
+  bottom: 0;
+}
+#scanGrid button.unsure {
+  box-shadow: inset 0 0 0 3px #ff8a15;
+}
+#scanGrid button.verified {
+  box-shadow: inset 0 0 0 2px #098853;
+}
+#scanGrid button:hover {
+  box-shadow: inset 0 0 0 3px #2985ec;
+}
+#scanOptions {
+  background: #181e22;
+  border-radius: 10px;
+  padding: 12px;
+  align-self: start;
+}
+#scanOptions small {
+  display: block;
+  margin: 5px 0;
+  line-height: 1.5;
+}
+#scanPieces {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  margin: 9px 0 4px;
+}
+#scanPieces button {
+  background: #a4afb2;
+  padding: 0;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+}
+#scanOptions button.chosen {
+  box-shadow: inset 0 0 0 2px var(--mint);
+  background: #467957;
+  color: white;
+}
+#scanOptions .row button,
+#scanOptions select {
+  flex: 1;
+}
+#scanOptions select,
+#scanOptions input[type="number"] {
+  height: 30px;
+  padding: 2px 5px;
+  display: block;
+  font-size: 14px;
+}
+#scanOptions input[type="number"] {
+  width: 73px;
+}
+#scanOptions label {
+  font-size: 13px;
+}
+#scanRights {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+#scanOptions summary {
+  cursor: pointer;
+  color: var(--mint);
+  margin-top: 10px;
+}
+#scanCount,
+.warning {
+  color: #ffbc75;
+}
+#scanStatus {
+  margin: 9px 0 3px;
+  font-weight: 600;
+}
+#scanFen {
+  font: 14px Consolas;
+  user-select: text;
+  color: #aab7c1;
+}
+#scanConsent {
+  display: block;
+  margin: 10px 0 3px;
+  color: var(--mint);
+}
+@media (max-width: 1000px) {
+  #scanCompare {
+    grid-template-columns: 1fr 1fr 238px;
+    gap: 8px;
+  }
+  #scanner button {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+  #scanOptions {
+    padding: 7px;
+  }
+  #scanOptions input[type="number"] {
+    width: 66px;
+  }
+  #scanCompare strong {
+    font-size: 13px;
+  }
+  #scanGrid button,
+  #scanPieces button {
+    padding: 0;
+  }
+}
+#scanSource {
+  border-radius: 0;
+}
+dialog:has(#scanner) #content {
+  overflow-x: hidden;
+}
+#scanWork.isCropping #scanCompare {
+  display: block;
+}
+#scanWork.isCropping #scanCompare > section:not(:first-child),
+#scanWork.isCropping > #scanConsent,
+#scanWork.isCropping > #scanStatus,
+#scanWork.isCropping > #scanFen {
+  display: none;
+}
+#scanWork.isCropping #scanSource {
+  height: calc(100vh - 285px);
+  min-height: 220px;
+  aspect-ratio: auto;
+}
+#scanWork.isCropping #scanCanvas {
+  object-fit: contain;
+}
+#scanSource canvas {
+  display: block;
+}
+#scanWork:not(.isCropping) #scanCanvas {
+  width: 100%;
+  height: 100%;
+  cursor: default;
+}
+#scanGrid button {
+  border: 0;
+}
+#scanGrid button svg {
+  display: block;
+}
+#scanner small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#scanState {
+  line-height: 1.45;
+}
+#scanOptions small {
+  font-size: 13px;
+}

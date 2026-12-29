@@ -546,6 +546,20 @@ export function books(api) {
     trigger,
     flush,
     useStudy,
+    fromImage(fenText, pos, flip) {
+      const b = fresh(),
+        c = b.chapters[0],
+        s = pos ? new Study(pos) : new Study();
+      s.headers.set("Event", "截图局面");
+      c.name = "截图局面";
+      c.pgn = s.pgn();
+      c.flip = flip;
+      if (!pos) {
+        c.draft = packPosition(fenText, { shapes: [], ink: [] });
+        c.edited = true;
+      } else c.dirty = true;
+      add(b);
+    },
     add,
     dirty: () =>
       tabs.some((t, n) => n !== i && changed(t)) ||

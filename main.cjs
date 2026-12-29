@@ -62,6 +62,43 @@ app.whenReady().then(() => {
   ipcMain.handle("fullscreen", (_, value) => {
     win.setFullScreen(!!value);
   });
+  ipcMain.handle("scan-model", () => {
+    const file = path.join(
+      path.dirname(process.execPath),
+      "model",
+      "board.json",
+    );
+    if (!fs.existsSync(file) || fs.statSync(file).size > 1500000) return null;
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  });
+  ipcMain.handle("scan-source", async (_, kind) => {
+    function png(image) {
+      if (!image || image.isEmpty()) throw Error("没有可用图片");
+      const { width, height } = image.getSize();
+      if (width * height > 40000000) throw Error("图片过大，请先裁剪");
+      return image.toPNG();
+    }
+    if (kind === "clipboard") return png(clipboard.readImage());
+    if (kind !== "screen") throw Error("无效的图片来源");
+    const display = screen.getDisplayMatching(win.getBounds());
+    win.hide();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const sources = await require("electron").desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: {
+          width: Math.round(display.size.width * display.scaleFactor),
+          height: Math.round(display.size.height * display.scaleFactor),
+        },
+      });
+      const source =
+        sources.find((s) => s.display_id === String(display.id)) ||
+        (sources.length === 1 ? sources[0] : null);
+      return png(source?.thumbnail);
+    } finally {
+      if (!win.isDestroyed()) win.show();
+    }
+  });
   ipcMain.handle("picture", async (_, url, copy) => {
     if (
       typeof url !== "string" ||

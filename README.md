@@ -2,7 +2,7 @@
 
 [使用说明](使用说明.md) · [全部 66 项需求](docs/01-产品需求.md) · [计划](docs/02-六阶段开发计划.md) · [验收](docs/03-功能验收清单.md) · [架构](docs/04-软件技术架构设计.md) · [进度](docs/05-开发进度记录.md)
 
-第四阶段离线分析版为 0.4.1。启动 release/静雅棋境-0.4.1/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
+第五阶段截图识别版为 0.5.0。启动 release/静雅棋境-0.5.0/静雅棋境.exe，或从 ZIP 解压整个目录。完整源代码不包含运行时缓存。0.1.0 目录及历史压缩包保持独立。
 
 ## 从源码构建
 
@@ -16,7 +16,7 @@ npm.cmd run dist
 npm.cmd run smoke
 ```
 
-prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。窗口测试包含 smoke、classroom、input、books、engine、review 六个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
+prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重复打包前请关闭运行中的静雅棋境。已有运行时和 EXE 时 npm.cmd run build 只刷新资源。窗口测试包含 smoke、classroom、input、books、engine、review、scan 七个脚本。可将环境变量 CHESS_EXE 设为一次性解压副本的程序路径。使用 Playwright 操作真实 EXE，以测试路径替代系统保存与打开对话框，测试文件落在 .build 子目录。不要在有个人设置的发行副本上跑测试。
 
 ## 依赖
 
@@ -24,3 +24,7 @@ prepare.ps1 通过散列检查 Electron 45.8.2 和 Stockfish 19 压缩包。重�
 富文本输入使用 DOMPurify 清理。教学场景请优先打开 examples/静雅课堂-意大利开局三讲.jyq。
 
 实时分析使用独立 UCI 进程 Stockfish 19，Windows x64 universal，GPLv3，原版源码和许可证随发行目录 engine 分发。构建脚本从 official-stockfish/Stockfish 的 sf_19 获取，校验 SHA256。开局表来自 https://github.com/lichess-org/chess-openings ，CC0，版本见 openings/revision.txt。all.tsv 是按顺序拼接的 a 至 e 五份表。
+
+截图识别内置资源 model/board.json 由 node build-model.mjs 使用项目原创 SVG 生成。src/symbols.mjs 在本机从已安装的 Segoe UI Symbol 提取临时特征，无字体文件随包分发。测试中的桌面和系统剪贴板输入为隔离替身，避免读取真实私人内容。识别采用特征模板匹配，未训练云端模型。
+
+完整 Windows ZIP 解压验证后，可用 pwsh -File pack-extras.ps1 生成独立引擎包、识别资源包、源码和 SHA256 清单。资源包的 engine 或 model 文件夹应与静雅棋境.exe 同级。
