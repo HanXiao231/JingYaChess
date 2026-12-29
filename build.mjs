@@ -1,3 +1,4 @@
+// Assemble a versioned Windows build without overwriting local teaching data.
 import fs from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";

@@ -1,4 +1,4 @@
-# 默认只提交软件源码和发行所需文件
+# Track only project sources, documentation and release inputs by default.
 /*
 !/.gitignore
 !/LICENSE

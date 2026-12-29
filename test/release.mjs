@@ -1,3 +1,4 @@
+// Exercise the packaged application at different display scales using an isolated test copy.
 import { _electron as electron } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";

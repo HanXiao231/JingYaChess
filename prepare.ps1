@@ -1,3 +1,4 @@
+# Verify the Electron and Stockfish archives before preparing the Windows build.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $expected = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
