@@ -1,3 +1,4 @@
+// Replay opening lines to index positions reached by different move orders.
 import fs from "node:fs";
 import { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";

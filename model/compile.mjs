@@ -1,3 +1,4 @@
+// Build recognition profiles from local reference assets for the offline classifier.
 import { smooth, printed } from "../src/printboard.mjs";
 import fs from "node:fs";
 import { PNG } from "pngjs";
