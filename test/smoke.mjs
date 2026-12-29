@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.7.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.7.1/静雅棋境.exe",
 );
 process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
 const app = await electron.launch({ executablePath: exe, timeout: 20000 });
@@ -66,7 +66,14 @@ try {
   assert.equal(await p.locator(".branch button").count(), 1);
   await key("ArrowLeft");
   await key("ArrowRight");
-  await click("#choices button");
+  assert.equal(await p.isVisible("#modal"), false);
+  assert.match(await fen(), / w KQkq e6 /);
+  await click("#back");
+  await click("#next");
+  assert.match(await fen(), / w KQkq e6 /);
+  await click("#back");
+  await key("PageDown");
+  assert.match(await fen(), / w KQkq e6 /);
   await io("pgn");
   await key("Control+s");
   await p.waitForFunction(
@@ -87,6 +94,21 @@ try {
   await click(".variation summary");
   await click(".branch button");
   assert.match(await fen(), / c6 /);
+  await move("g1", "f3");
+  const continuation = await fen();
+  await click("#back");
+  await click("#next");
+  assert.equal(await fen(), continuation);
+  await click("#back");
+  await click("#back");
+  await click("#teach");
+  await p.waitForSelector("body.teaching");
+  await click("#classNext");
+  assert.equal(await p.isVisible("#modal"), false);
+  assert.match(await fen(), / w KQkq e6 /);
+  await key("F11");
+  await p.waitForSelector("body:not(.teaching)");
+  console.log("分叉默认主线、手动变例续走、课堂下一步和翻页键通过");
   console.log("点击、拖动、非法走法、变例选择和磁盘 PGN 往返通过");
   await click("#new");
   await click(".empty button");
