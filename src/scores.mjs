@@ -13,6 +13,30 @@ export function drawScores(s, jump, demo, redraw) {
   $("comment").hidden = !comments?.length;
   $("comment").textContent = comments?.join(" ") || "";
   area.replaceChildren();
+  const format = localStorage.getItem("notation") || "SAN",
+    view = localStorage.getItem("scoreView") || "双列";
+  let controls = $("scoreDisplay");
+  if (!controls) {
+    controls = el("div");
+    controls.id = "scoreDisplay";
+    $("count").before(controls);
+    for (const [k, opts] of [
+      ["scoreView", ["双列", "树形", "连续"]],
+      ["notation", ["SAN", "图形", "中文"]],
+    ]) {
+      const field = el("select");
+      for (const v of opts) field.add(new Option(v, v));
+      field.value = localStorage.getItem(k) || opts[0];
+      field.onchange = () => {
+        localStorage.setItem(k, field.value);
+        field.blur();
+        redraw();
+      };
+      controls.append(field);
+    }
+  }
+  area.dataset.view = view;
+  document.querySelector(".cols").hidden = view !== "双列";
   let active,
     count = 0;
   if (!s.root.children.length) {
@@ -27,7 +51,19 @@ export function drawScores(s, jump, demo, redraw) {
   function move(c, inline = false) {
     const san =
       c.data.san + (c.data.nags || []).map((i) => glyphs[i] || "").join("");
-    const b = btn(san, () => jump(c), c === n ? "on" : "");
+    const notation =
+      format === "SAN"
+        ? san
+        : san.replace(
+            /[KQRBN]/g,
+            (key) =>
+              (format === "中文"
+                ? "王后车象马"
+                : c.parent.pos.turn === "white"
+                  ? "♔♕♖♗♘"
+                  : "♚♛♜♝♞")["KQRBN".indexOf(key)],
+          );
+    const b = btn(notation, () => jump(c), c === n ? "on" : "");
     if (inline)
       b.prepend(
         el(
@@ -73,7 +109,19 @@ export function drawScores(s, jump, demo, redraw) {
     for (const alt of node.children.slice(1)) {
       const sub = el("div", "branch");
       if (level > 3) sub.style.marginLeft = "0px";
-      container.append(sub);
+      const box = el("details", "variation");
+      box.open = true;
+      const head = el("summary", "", "变例 · " + alt.data.san);
+      box.append(head, sub);
+      container.append(box);
+      if (view === "连续") {
+        head.hidden = true;
+      } else if (alt.collapsed) {
+        box.open = false;
+      }
+      box.ontoggle = () => {
+        alt.collapsed = !box.open;
+      };
       sub.append(move(alt, true));
       for (let a = alt; a.children.length; a = a.children[0]) {
         sub.append(move(a.children[0], true));
@@ -83,6 +131,11 @@ export function drawScores(s, jump, demo, redraw) {
   }
   let line;
   for (let a = s.root; a.children.length; a = a.children[0]) {
+    if (view !== "双列") {
+      area.append(move(a.children[0], true));
+      branches(a, area, 1);
+      continue;
+    }
     const white = a.pos.turn === "white";
     if (white || !line) {
       line = el("div", "line");
@@ -97,6 +150,13 @@ export function drawScores(s, jump, demo, redraw) {
     }
   }
   $("count").textContent = count + " 步";
-  if (active) active.scrollIntoView({ block: "nearest" });
-  else area.scrollTop = 0;
+  if (active) {
+    for (
+      let el = active.parentElement;
+      el && el !== area;
+      el = el.parentElement
+    )
+      if (el.tagName === "DETAILS") el.open = true;
+    active.scrollIntoView({ block: "nearest" });
+  } else area.scrollTop = 0;
 }

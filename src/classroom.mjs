@@ -185,6 +185,7 @@ export function classroom(api) {
       $("lessonText").textContent = api.draft()
         ? "自由摆棋不会改动正式棋谱。可用棋谱布局调整棋子与行棋方。"
         : text || "本步没有讲义。备课时可在「教学」菜单中添加。";
+      if (!api.draft()) api.handout($("lessonText"));
       $("classState").textContent = api.draft()
         ? "临时摆棋"
         : s.dirty
@@ -450,7 +451,7 @@ export function classroom(api) {
   }
   function position() {
     const c = cfg(),
-      start = original ? 6 : 60,
+      start = original ? 6 : 101,
       vert = ["left", "right"].includes(c.dock);
     dock.classList.toggle("vertical", vert);
     document.body.dataset.dock = c.dock;
@@ -602,7 +603,7 @@ export function classroom(api) {
       ) + "px";
     dock.style.top =
       Math.max(
-        original ? 0 : 54,
+        original ? 0 : 95,
         Math.min(innerHeight - dock.offsetHeight, e.clientY - moving[1]),
       ) + "px";
   };
@@ -686,6 +687,7 @@ export function classroom(api) {
   async function enter() {
     if (original) return exit();
     try {
+      api.checkpoint();
       const s = api.study(),
         copy = branchCopy(s),
         draft = api.draft();
@@ -730,7 +732,7 @@ export function classroom(api) {
     }
     return api.save(!!api.draft(), true);
   }
-  async function exit() {
+  async function exit(switching = false) {
     if (!original) return;
     close();
     let value = "restore";
@@ -769,7 +771,7 @@ export function classroom(api) {
     );
     applySize();
     position();
-    await desk.fullscreen(false);
+    if (switching !== true) await desk.fullscreen(false);
     if (keep) toast("已保留课堂演示，请手动保存");
   }
   function act(id) {
@@ -821,6 +823,8 @@ export function classroom(api) {
   position();
   refresh();
   return {
+    enter,
+    exit,
     redraw,
     art,
     get draftData() {

@@ -1,0 +1,270 @@
+body:not(.teaching) {
+  --head: 95px;
+}
+header {
+  height: 54px;
+}
+#shelf,
+#files,
+.activeFile,
+#files > div,
+.chapterRow,
+.catalogRow,
+#tools,
+#pages,
+.batchRow,
+.classChapters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#shelf {
+  height: 41px;
+  background: #20252a;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+#files {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#files > div {
+  border-radius: 6px;
+  background: #181b1f;
+  gap: 0;
+}
+#files button:first-child {
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+#files > div.activeFile,
+#library,
+#store,
+.chosen {
+  background: #30483e;
+  color: var(--mint);
+}
+#shelf button {
+  height: 30px;
+  font-size: 13px;
+  padding: 0 9px;
+}
+.teaching #shelf {
+  display: none;
+}
+#toast {
+  top: var(--head);
+}
+#modal:has(#vault),
+#modal:has(#chapterList),
+#modal:has(#writer),
+#modal:has(#bulk) {
+  width: min(900px, 94vw);
+}
+#vault {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  height: 60vh;
+  gap: 16px;
+}
+#filters,
+#cards,
+#catalog,
+#versions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: auto;
+}
+#filters button {
+  text-align: left;
+  justify-content: start;
+  flex: none;
+  overflow: hidden;
+}
+#tools input,
+#cards,
+.summary,
+.batchRow span,
+.chapterRow button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+#cards {
+  padding-right: 6px;
+}
+#pages {
+  justify-content: center;
+}
+.summary {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+}
+.summary small,
+.summary strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catalogRow,
+.chapterRow,
+.batchRow {
+  background: #292e34;
+  border-radius: 9px;
+  padding: 10px;
+  margin: 2px;
+}
+.catalogRow:hover,
+.chapterRow.chosen {
+  background: #32413f;
+}
+.thumb {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  flex: none;
+  width: 84px;
+  height: 84px;
+  background: #f2d9b8;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.thumb .brown {
+  background: #b5815d;
+}
+.thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.chapterRow button:first-child {
+  height: auto;
+  justify-content: start;
+}
+#writer {
+  display: grid;
+  gap: 8px;
+}
+#format {
+  display: flex;
+  flex-wrap: wrap;
+}
+#format button,
+#tools button,
+.catalogRow button {
+  background: #364049;
+}
+#rich,
+#writer textarea {
+  user-select: text;
+  border: 1px solid #485057;
+  border-radius: 7px;
+  background: #15191d;
+  padding: 10px;
+  overflow: auto;
+}
+#rich {
+  min-height: 155px;
+  max-height: 28vh;
+  font-size: 17px;
+}
+#writer textarea {
+  display: block;
+  min-height: 52px;
+  height: 60px;
+}
+#rich img,
+.richView img {
+  max-width: 100%;
+  max-height: 420px;
+  display: block;
+}
+.richView {
+  border-top: 1px solid #46534f;
+  margin-top: 16px;
+  padding-top: 12px;
+  white-space: normal;
+}
+#filter {
+  width: 100%;
+}
+.classChapters {
+  background: #182022;
+  border-radius: 9px;
+}
+#classBar .classChapters button {
+  min-width: 30px;
+}
+#classBar:has(.classChapters) {
+  justify-content: flex-start;
+}
+@media (max-height: 700px) {
+  body:not(.teaching) {
+    --strip: 32px;
+    --pad: 5px;
+  }
+}
+#scoreDisplay {
+  display: flex;
+  gap: 2px;
+}
+#scoreDisplay select {
+  padding: 4px 1px;
+  font-size: 12px;
+}
+.topline #count {
+  display: none;
+}
+.variation summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 3px 12px;
+  cursor: pointer;
+}
+#moves[data-view="树形"] button:not(.empty button) {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: var(--score);
+}
+#moves[data-view="连续"] :is(button, .branch, .variation):not(.empty button) {
+  display: inline;
+  margin: 0;
+  padding: 2px 4px;
+  border: none;
+  font-size: var(--score);
+  line-height: 2;
+}
+#moves[data-view="连续"] .branch:before {
+  content: "(";
+}
+#moves[data-view="连续"] .branch:after {
+  content: ")";
+}
+#moves[data-view="连续"] small,
+#moves[data-view="树形"] small {
+  margin-right: 5px;
+}
+#classBar .classChapters {
+  flex: none;
+}
+#classBar .classChapters button {
+  padding: 0 7px;
+}
+#other .chapterRow {
+  height: auto;
+  width: 100%;
+  justify-content: start;
+}
+.richView:first-child {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0 0 16px;
+}
+#handout:has(.richView) h2 {
+  font-size: 1.05em;
+}

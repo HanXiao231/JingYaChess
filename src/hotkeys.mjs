@@ -30,7 +30,8 @@ const defaults = {
   pure: ["纯棋盘", "1"],
   score: ["棋盘＋棋谱", "2"],
   text: ["棋盘＋讲义", "3"],
-  picture: ["导出图片", "Ctrl+Shift+S"],
+  picture: ["导出图片", "Ctrl+Shift+P"],
+  bookSave: ["导出完整教案", "Ctrl+Shift+S"],
   clear: ["清空本步", "Shift+Delete"],
 };
 function combo(e) {

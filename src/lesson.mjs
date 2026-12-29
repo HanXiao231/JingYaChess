@@ -234,6 +234,6 @@ export function unpackPosition(text) {
       throw Error();
     return { fen, layer: decode(layer) };
   } catch {
-    throw Error("无法读取棋境标注局面，请检查 .crpos 文件");
+    throw Error("无法读取静雅棋境标注局面，请检查 .crpos 文件");
   }
 }

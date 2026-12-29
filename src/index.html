@@ -6,14 +6,15 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data:"
     />
-    <title>棋境 0.2 · 国际象棋教学</title>
+    <title>静雅棋境 0.3 · 国际象棋教学</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="class.css" />
+    <link rel="stylesheet" href="books.css" />
   </head>
   <body>
     <header>
       <div id="logo"></div>
-      <strong>棋境</strong><span class="brand">ChessRealm 0.2</span><i></i>
+      <strong>静雅棋境</strong><span class="brand">0.3</span><i></i>
       <button id="new" title="新建棋局  Ctrl+N">
         <b data-i="Plus"></b>新建
       </button>
@@ -30,6 +31,13 @@
         <b data-i="Settings2"></b>设置</button
       ><i></i>
     </header>
+    <section id="shelf">
+      <button id="library">棋谱库</button>
+      <div id="files"></div>
+      <button id="chapters">章节</button><button id="notes">讲义与注释</button
+      ><button id="store">存入棋谱库</button
+      ><button id="bookSave" title="另存完整教案 Ctrl+Shift+S">导出教案</button>
+    </section>
     <main>
       <section id="stage">
         <div class="player" id="north"></div>

@@ -11,7 +11,9 @@ const {
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const root = app.isPackaged ? path.dirname(process.execPath) : app.getAppPath();
+const root =
+  process.env.JY_TEST_DIR ||
+  (app.isPackaged ? path.dirname(process.execPath) : app.getAppPath());
 const data = path.join(root, "本地数据");
 try {
   fs.mkdirSync(data, { recursive: true });
@@ -22,6 +24,7 @@ app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 let win;
 app.whenReady().then(() => {
+  app.setName("静雅棋境");
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
   session.defaultSession.webRequest.onBeforeRequest(
@@ -52,7 +55,7 @@ app.whenReady().then(() => {
       type: "warning",
       buttons: ["返回继续", "放弃修改并退出"],
       cancelId: 0,
-      message: "当前棋谱或摆棋尚未保存。确定退出吗？",
+      message: "有未手动保存的修改。退出将放弃这些改动，确定退出吗？",
     });
     if (i === 1) e.preventDefault();
   });
@@ -73,7 +76,7 @@ app.whenReady().then(() => {
       return true;
     }
     const out = await dialog.showSaveDialog(win, {
-      defaultPath: "棋境-局面图.png",
+      defaultPath: "静雅棋境-局面图.png",
       filters: [{ name: "PNG", extensions: ["png"] }],
     });
     if (out.canceled) return false;
@@ -88,13 +91,16 @@ app.whenReady().then(() => {
     const r = await dialog.showOpenDialog(win, {
       properties: ["openFile"],
       filters: [
-        { name: "棋谱与局面", extensions: ["pgn", "fen", "crpos", "txt"] },
+        {
+          name: "棋谱与局面",
+          extensions: ["pgn", "fen", "crpos", "jyq", "txt"],
+        },
       ],
     });
     if (r.canceled) return null;
     const file = r.filePaths[0];
-    if (fs.statSync(file).size > 12 * 1024 * 1024)
-      throw Error("请打开 12 MB 以内的单盘棋谱");
+    if (fs.statSync(file).size > 100 * 1024 * 1024)
+      throw Error("请打开 100 MB 以内的单盘棋谱");
     const bytes = fs.readFileSync(file);
     let text = bytes.toString("utf8");
     if (text.includes("\ufffd"))
@@ -103,7 +109,10 @@ app.whenReady().then(() => {
     return { text, ext: path.extname(file).toLowerCase() };
   });
   ipcMain.handle("save", async (_, name, ext, text, copyOnly) => {
-    if (!["pgn", "fen", "crpos"].includes(ext) || typeof text !== "string")
+    if (
+      !["pgn", "fen", "crpos", "jyq"].includes(ext) ||
+      typeof text !== "string"
+    )
       return false;
     const r = await dialog.showSaveDialog(win, {
       defaultPath:
@@ -116,12 +125,13 @@ app.whenReady().then(() => {
     const target = path.resolve(r.filePath).toLowerCase();
     if (copyOnly && (target === sourceFile || fs.existsSync(r.filePath)))
       throw Error("课堂另存请使用新文件名，避免覆盖原谱");
-    if (Buffer.byteLength(text) > 12 * 1024 * 1024)
-      throw Error("文件超过 12 MB，请减少手写内容后再保存");
+    if (Buffer.byteLength(text) > 100 * 1024 * 1024)
+      throw Error("文件超过 100 MB，请减少手写内容后再保存");
     fs.writeFileSync(r.filePath, text, "utf8");
     if (!copyOnly && ext === "pgn") sourceFile = target;
     return true;
   });
+  require("./storage.cjs")(win, root);
   win.loadFile(path.join(__dirname, "index.html"));
 });
 app.on("window-all-closed", () => app.quit());

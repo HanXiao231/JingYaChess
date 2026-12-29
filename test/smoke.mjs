@@ -3,8 +3,9 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/棋境-0.2.0/棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.3.0/静雅棋境.exe",
 );
+process.env.JY_TEST_DIR = fs.mkdtempSync(path.resolve(".build/test-"));
 const app = await electron.launch({ executablePath: exe, timeout: 20000 });
 let p;
 try {
@@ -57,6 +58,7 @@ try {
   assert.equal(await fen(), initial);
   await move("e2", "e4");
   assert.match(await fen(), / b KQkq e3 /);
+  await p.waitForTimeout(250);
   await p.dragAndDrop(sq("e7"), sq("e5"), { steps: 12 });
   assert.match(await fen(), / w KQkq e6 /);
   await key("ArrowLeft");
@@ -116,7 +118,6 @@ try {
   );
   console.log("示例多层变例、翻转、摆棋保护、磁盘 FEN 往返、升变通过");
   await click("#new");
-  await click("#actions .primary");
   await click("#settings");
   await click("#themes button:nth-child(2)");
   await p.selectOption("#style", { index: 2 });
@@ -145,7 +146,7 @@ try {
   await click("#apply");
   await move("e1", "g1");
   assert.match(await fen(), /5RK1 b -/);
-  await click("#new");
+  await click("#files .activeFile button:last-child");
   await click("#actions button:first-child");
   await p.waitForTimeout(90);
   assert.match(await fen(), /5RK1 b -/);

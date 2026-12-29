@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 import { rcedit } from "rcedit";
 import { mark } from "./src/pieces.mjs";
-const dest = "release/棋境-0.2.0";
+const dest = "release/静雅棋境-0.3.0";
 const out = dest + "/resources/app";
 if (process.argv.includes("--dist")) {
   fs.cpSync(".build/electron", dest, {
@@ -17,14 +17,15 @@ fs.mkdirSync(out, { recursive: true });
 fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
-for (const f of ["main.cjs", "preload.cjs"]) fs.copyFileSync(f, out + "/" + f);
+for (const f of ["main.cjs", "storage.cjs", "src/books.css", "preload.cjs"])
+  fs.copyFileSync(f, out + "/" + path.basename(f));
 fs.writeFileSync(
   out + "/package.json",
   JSON.stringify({
-    name: "chessrealm",
-    productName: "棋境",
+    name: "jingya-chess",
+    productName: "静雅棋境",
     main: "main.cjs",
-    version: "0.2.0",
+    version: "0.3.0",
   }),
 );
 await build({
@@ -39,22 +40,23 @@ const png = new Resvg(mark, { fitTo: { mode: "width", value: 256 } })
   .asPng();
 fs.writeFileSync(out + "/icon.ico", await pngToIco(png));
 if (process.argv.includes("--dist")) {
-  const exe = dest + "/棋境.exe";
+  const exe = dest + "/静雅棋境.exe";
   fs.renameSync(dest + "/electron.exe", exe);
   await rcedit(path.resolve(exe), {
     icon: path.resolve(out + "/icon.ico"),
     "version-string": {
-      ProductName: "棋境",
-      FileDescription: "棋境 · 国际象棋教学",
-      OriginalFilename: "棋境.exe",
+      ProductName: "静雅棋境",
+      FileDescription: "静雅棋境 · 国际象棋教学",
+      OriginalFilename: "静雅棋境.exe",
       CompanyName: "ChessRealm",
     },
-    "product-version": "0.2.0",
-    "file-version": "0.2.0",
+    "product-version": "0.3.0",
+    "file-version": "0.3.0",
   });
 }
 fs.cpSync("examples", dest + "/示例棋谱", { recursive: true });
 for (const [name, lic] of Object.entries({
+  dompurify: "dompurify/LICENSE",
   chessops: "chessops/LICENSE.txt",
   result: "@badrap/result/LICENSE",
   lucide: "lucide/LICENSE",

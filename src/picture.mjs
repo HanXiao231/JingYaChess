@@ -3,7 +3,7 @@ import { $, dialog, prefs, toast } from "./ui.mjs";
 import { renderShapes, renderStroke } from "./drawing.mjs";
 const canvas = (w, h) =>
   Object.assign(document.createElement("canvas"), { width: w, height: h });
-async function render(p, layer, options) {
+export async function render(p, layer, options) {
   const { size, title, mono, coords, flip, marks, ink } = options;
   const margin = title ? 104 : 0,
     scale = size / 800;

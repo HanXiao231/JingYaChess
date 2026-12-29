@@ -1,3 +1,5 @@
+import { books } from "./books.mjs";
+let workspace;
 import { packPosition, unpackPosition } from "./lesson.mjs";
 import { classroom } from "./classroom.mjs";
 import { parsePiece, EMPTY_FEN } from "chessops/fen";
@@ -192,6 +194,7 @@ function paint(anim) {
 }
 function render(anim) {
   room.redraw();
+  workspace?.trigger();
   paint(anim);
   showPlayers();
   $("scores").hidden = !!draft;
@@ -567,25 +570,17 @@ function replace(s) {
   edited = false;
   render();
 }
-const dirty = () => study.dirty || edited || room.protectedDirty;
+const dirty = () =>
+  study.dirty || edited || room.protectedDirty || workspace?.dirty();
 window.addEventListener("beforeunload", (e) => {
+  workspace?.flush();
   if (dirty()) {
     e.preventDefault();
     e.returnValue = false;
   }
 });
-const leave = () =>
-  !dirty() ||
-  ask(
-    "当前修改未保存",
-    "继续将替换当前棋局和摆棋。可先取消并保存。",
-    "放弃修改并继续",
-  );
 $("new").onclick = async () => {
-  if (await leave()) {
-    flipped = false;
-    replace(new Study());
-  }
+  workspace.useStudy(new Study());
 };
 $("rename").onclick = async () => {
   const name = await dialog(
@@ -603,6 +598,7 @@ $("rename").onclick = async () => {
 async function load(text, ext = "") {
   try {
     const t = text.trim();
+    if (ext === ".jyq") return workspace.open(t);
     if (ext === ".crpos") {
       const input = unpackPosition(t),
         setup = readFen(input.fen);
@@ -636,10 +632,10 @@ async function load(text, ext = "") {
           return;
         begin(setup);
         toast("已进入自由教学模式");
-      } else if (await leave()) replace(new Study(v.pos));
+      } else workspace.useStudy(new Study(v.pos));
     } else {
       const s = Study.load(t);
-      if (await leave()) replace(s);
+      workspace.useStudy(s);
     }
   } catch (e) {
     toast(e.message);
@@ -718,11 +714,12 @@ $("settings").onclick = () =>
   });
 $("help").onclick = () =>
   dialog(
-    "棋境 · 0.2 教学版",
-    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。请手动保存。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
+    "静雅棋境 · 0.3 备课版",
+    "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。完整教案请点「存入棋谱库」或 Ctrl+Shift+S。Ctrl+左右键切换章节。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
     [["知道了", true, "primary"]],
   );
 const room = classroom({
+  checkpoint: () => workspace?.flush(),
   study: () => study,
   draft: () => draft,
   flip: () => flipped,
@@ -730,7 +727,11 @@ const room = classroom({
   setFlip: (v) => (flipped = v),
   edited: () => edited,
   dragging: () => !!drag,
-  draftChanged: () => (edited = true),
+  draftChanged: () => {
+    edited = true;
+    workspace?.trigger();
+  },
+  handout: (target) => workspace?.handout(target),
   swap(s, d, e) {
     study = s;
     draft = d;
@@ -763,3 +764,32 @@ const room = classroom({
   },
 });
 render();
+workspace = books({
+  room,
+  render,
+  read: () => ({
+    s: study,
+    d: draft,
+    l: room.draftData,
+    e: edited,
+    f: flipped,
+  }),
+  clean() {
+    study.dirty = edited = false;
+    render();
+  },
+  set(v) {
+    study = v.s;
+    draft = v.d;
+    flipped = v.f;
+    edited = v.e;
+    selected = null;
+    tool = "move";
+    room.art.resetPaper();
+    render();
+    if (v.l) room.loadDraft(v.l);
+  },
+});
+workspace.boot();
+document.addEventListener("pointerup", () => workspace.trigger());
+document.addEventListener("keyup", () => workspace.trigger());
