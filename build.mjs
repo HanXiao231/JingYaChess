@@ -36,6 +36,7 @@ for (const f of [
   "src/appearance.css",
   "main.cjs",
   "storage.cjs",
+  "print.cjs",
   "tactics.cjs",
   "src/tactics.css",
   "src/books.css",

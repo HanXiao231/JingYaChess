@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desk", {
   language: (en) => ipcRenderer.send("language", en),
+  saveSheet: (doc) => ipcRenderer.invoke("save-sheet",doc),
   moveTactics: () => ipcRenderer.invoke("tactics-folder"),
   puzzleAnalysis: (job) => ipcRenderer.invoke("puzzle-analysis", job),
   tactics: (query) => ipcRenderer.invoke("tactics", query),

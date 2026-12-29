@@ -24,6 +24,7 @@ try {
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 require("./tactics.cjs").register(ipcMain,app,data);
+require("./print.cjs")(ipcMain);
 let english=false;
 ipcMain.on("language",(_,en)=>{english=en===true});
 let win;

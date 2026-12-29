@@ -13,6 +13,7 @@
 !/engine.cjs
 !/main.cjs
 !/preload.cjs
+!/print.cjs
 !/storage.cjs
 !/tactics.cjs
 !/src/

@@ -1,4 +1,5 @@
 import { openEditor, esc } from "./puzzle-editor.mjs";
+import {openSheet} from "./sheet-ui.mjs";
 import { topic, basket, emptyWorkspace, tools } from "./curate.mjs";
 import { solve } from "./solve.mjs";
 import { piece } from "./pieces.mjs";
@@ -367,7 +368,7 @@ export function mountTactics(pause, resume, gameFen) {
             "sets",
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
-          button("share", t("导入与分享", "Import / share")) +
+          button("sheet",t("组卷与打印","Worksheets")) + button("share", t("导入与分享", "Import / share")) +
           folder("basket") +
           folder("mine") +
           folder("all") +
@@ -634,6 +635,7 @@ export function mountTactics(pause, resume, gameFen) {
           cfg.right = true;
           fetchRows();
         });
+      case "sheet": return openSheet(basket(ws).ids,current());
       case "filters":
       case "sets":
       case "share":
