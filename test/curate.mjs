@@ -27,7 +27,7 @@ try {
   await p.waitForSelector('[data-pid="65"]');
   await cmd("put");
   await cmd("filters");
-  await p.selectOption("#theme", "fork");
+  await p.check("[data-topic=fork]");
   await p.fill("#drawCount", "6");
   await p.fill("#white", "3");
   await p.fill("#preset083", "Test");

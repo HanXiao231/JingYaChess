@@ -7,7 +7,7 @@ const dir = fs.mkdtempSync(path.resolve(".build/targets-"));
 const app = await electron.launch({
   executablePath:
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-0.9.0-教师预览/静雅棋境.exe"),
+    path.resolve("release/静雅棋境-0.9.1/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {

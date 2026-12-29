@@ -2,6 +2,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
+const { matches } = require("./src/topics.cjs");
 const { pathToFileURL } = require("node:url");
 function buildCatalog(file, rows) {
   const db = new DatabaseSync(file);
@@ -34,6 +35,18 @@ function openCatalog(dir, file) {
   if (!fs.existsSync(file)) throw Error("Missing catalog");
   const db = new DatabaseSync(path.join(dir, "personal.sqlite"));
   try {
+    let activeKey, activeSet;
+    db.function(
+      "matches_topics",
+      { deterministic: true },
+      (raw, answer, encoded) => {
+        if (encoded !== activeKey) {
+          activeSet = new Set(JSON.parse(encoded));
+          activeKey = encoded;
+        }
+        return Number(matches(raw, answer, activeSet));
+      },
+    );
     db.exec(
       "PRAGMA busy_timeout=2000; CREATE TABLE IF NOT EXISTS stars(id INTEGER PRIMARY KEY)",
     );
@@ -210,6 +223,63 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
+    scanBatch(rows, core) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const added = [],
+          seen = db.prepare(
+            "SELECT 1 FROM personal WHERE json_extract(body,'$.fen')=? AND json_extract(body,'$.answer')=?",
+          );
+        for (const r of rows) {
+          const q = core.question();
+          if (!r.answer?.trim()) throw Error("Missing answer");
+          core.insertLine(r.fen, q.root, [], r.answer);
+          const item = core.makeRecord({
+            fen: r.fen,
+            title: r.title || "#" + r.number,
+            number: r.number,
+            tags: r.tags || "",
+            source: r.source,
+            page: String(r.page),
+            questions: [q],
+          });
+          if (seen.get(item.fen, item.answer)) continue;
+          added.push(this.save(item));
+        }
+        if (added.length)
+          db.prepare(
+            "INSERT OR REPLACE INTO workspace VALUES ('lastScan',?)",
+          ).run(JSON.stringify(added));
+        db.exec("COMMIT");
+        return added;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+    undoScan() {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const ids = JSON.parse(
+          db.prepare("SELECT body FROM workspace WHERE name='lastScan'").get()
+            ?.body || "[]",
+        );
+        const linked = new Set(
+          (this.workspace()?.sets || []).flatMap((s) => s.ids),
+        );
+        const remove = db.prepare(
+          "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1)",
+        );
+        let count = 0;
+        for (const id of ids)
+          if (!linked.has(id)) count += remove.run({ 1: id }).changes;
+        db.exec("DELETE FROM workspace WHERE name='lastScan';COMMIT");
+        return { removed: count, kept: ids.length - count };
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
     workspace(body) {
       if (body !== undefined) {
         const json = JSON.stringify(body);
@@ -329,7 +399,12 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             Number(filter[key]),
           );
       }
-      if (filter.theme)
+      if (Array.isArray(filter.themes) && filter.themes.length)
+        add(
+          "matches_topics(json_extract(p.meta,'$.tags'),p.answer,?)",
+          JSON.stringify(filter.themes),
+        );
+      else if (filter.theme)
         add(
           "instr(' '||json_extract(p.meta,'$.tags')||' ',' '||?||' ')>0",
           filter.theme,
@@ -376,6 +451,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           ? "(SELECT key FROM json_each(?) WHERE value=p.id)"
           : "p.id";
       const total = db.prepare("SELECT count(*) n" + from).get(...args).n;
+      if (q.countOnly) return { total };
       const page = Math.min(
         Math.max(0, q.page | 0),
         Math.max(0, Math.ceil(total / 24) - 1),
@@ -614,6 +690,9 @@ function register(ipc, app, data) {
       throw Error("Missing user catalog");
     catalog ??= openCatalog(dir, file);
     if (q.op === "importSet" || q.op === "exportSet") return share(q);
+    if (q.op === "scanBatch")
+      return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"));
+    if (q.op === "undoScan") return catalog.undoScan();
     if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
     if (q.op === "undo") return catalog.undo();
     if (q.op === "workspace") return catalog.workspace(q.body);

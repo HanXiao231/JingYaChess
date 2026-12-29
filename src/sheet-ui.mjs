@@ -1,3 +1,4 @@
+import { caption } from "./topics.cjs";
 import { pageImage } from "./page-image.mjs";
 import { recognize } from "./template.mjs";
 import { word } from "./word.mjs";
@@ -32,9 +33,10 @@ function labels(items, o) {
         "　" +
         (o.side
           ? item.black
-            ? t("黑方先走", "Black to move")
-            : t("白方先走", "White to move")
-          : ""),
+            ? t(item.label ? "黑先" : "黑方先走", "Black to move")
+            : t(item.label ? "白先" : "白方先走", "White to move")
+          : "") +
+        (item.label ? (o.side && isEnglish() ? " · " : "") + item.label : ""),
       prompt: o.prompts ? item.prompts.filter(Boolean).join(" · ") : "",
       answer: o.teacher
         ? item.answers.map((a) => a || t("待补答案", "No solution")).join(" · ")
@@ -126,6 +128,7 @@ export async function openSheet(ids, selected) {
     side: true,
     coords: true,
     fields: true,
+    labelMode: "auto",
     orientation: "white",
     title: t("国际象棋练习", "Chess practice"),
     dark: "#c8cccd",
@@ -248,7 +251,18 @@ export async function openSheet(ids, selected) {
             btn("down:" + j, "↓") +
             btn("del:" + j, "×") +
             (j ? btn("break:" + j, o.breaks.includes(j) ? "●" : "↵") : "") +
-            "</div>",
+            '</div><input class="wide" maxlength="28" data-caption="' +
+            j +
+            '" aria-label="' +
+            t("自定义题目标签", "Override label") +
+            '" placeholder="' +
+            esc(
+              caption({ ...r, printLabel: null }, en, o.labelMode) ||
+                t("自定义标签", "Custom label"),
+            ) +
+            '" value="' +
+            esc(r.printLabel || "") +
+            '">',
         )
         .join("") +
       '</div><div class="canvas"></div><div class="tools">' +
@@ -321,6 +335,11 @@ export async function openSheet(ids, selected) {
       field("dark", t("深格", "Dark"), "color") +
       field("coords", t("坐标", "Coordinates"), "checkbox") +
       field("fields", t("姓名日期", "Name/date"), "checkbox") +
+      field("labelMode", t("题目标签", "Labels"), [
+        ["auto", t("杀棋优先", "Mate first")],
+        ["motif", t("主题优先", "Motif first")],
+        ["off", t("不显示", "Off")],
+      ]) +
       field("prompts", t("题干", "Prompts"), "checkbox") +
       field("side", t("先走方", "Turn"), "checkbox") +
       "<small>" +
@@ -344,9 +363,10 @@ export async function openSheet(ids, selected) {
     const canvas = find(".canvas");
     canvas.replaceChildren();
     try {
-      items = rows.map((r) =>
-        printable(r, { teacher: o.teacher, english: en }),
-      );
+      items = rows.map((r) => ({
+        ...printable(r, { teacher: o.teacher, english: en }),
+        label: caption(r, en, o.labelMode),
+      }));
       l = layout(rows.length, o);
       const extra = labels(items, o).cells.reduce(
         (n, v) =>
@@ -422,6 +442,10 @@ export async function openSheet(ids, selected) {
       el.value = "";
       return;
     }
+    if (el.dataset.caption != null) {
+      rows[+el.dataset.caption].printLabel = el.value.trim() || null;
+      return preview();
+    }
     if (!k) return;
     o[k] =
       el.type === "checkbox"
@@ -429,6 +453,7 @@ export async function openSheet(ids, selected) {
         : typeof o[k] === "number"
           ? Number(el.value)
           : el.value;
+    if (k === "labelMode") return render();
     if (k === "paper") return render();
     preview();
   };
@@ -499,18 +524,23 @@ export async function openSheet(ids, selected) {
           options: structuredClone({ ...o, teacher: false }),
         };
         if (a === "snapshot")
-          entry.rows = rows.map(({ id, fen, answer, body }) => ({
-            id,
-            fen,
-            answer,
-            body: body
-              ? JSON.stringify({
-                  questions: JSON.parse(body).questions.map(
-                    ({ zh, en, root }) => ({ zh, en, root }),
-                  ),
-                })
-              : null,
-          }));
+          entry.rows = rows.map(
+            ({ id, fen, answer, body, meta, printLabel }) => ({
+              printLabel,
+              meta: JSON.stringify({ tags: JSON.parse(meta || "{}").tags }),
+              id,
+              fen,
+              answer,
+              body: body
+                ? JSON.stringify({
+                    tags: JSON.parse(body).tags,
+                    questions: JSON.parse(body).questions.map(
+                      ({ zh, en, root }) => ({ zh, en, root }),
+                    ),
+                  })
+                : null,
+            }),
+          );
         next.unshift(entry);
       }
       try {

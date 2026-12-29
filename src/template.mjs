@@ -89,7 +89,7 @@ function bands(values, limit) {
   if (start >= 0 && last - start > 35) groups.push(last - start);
   return groups;
 }
-async function pdf(bytes) {
+export async function pdfTask(bytes) {
   const mod = (name) => import(new URL(name, location.href).href);
   globalThis.pdfjsWorker = await mod("pdf.worker.min.mjs");
   const lib = await mod("pdf.min.mjs");
@@ -97,13 +97,27 @@ async function pdf(bytes) {
     "pdf.worker.min.mjs",
     location.href,
   ).href;
-  const task = lib.getDocument({
+  const maps = (await mod("maps.mjs")).default;
+  return lib.getDocument({
+    CMapReaderFactory: class {
+      async fetch({ name }) {
+        if (!Object.hasOwn(maps, name)) throw Error("Unknown character map");
+        return {
+          isCompressed: true,
+          cMapData: Uint8Array.from(atob(maps[name]), (c) => c.charCodeAt(0)),
+        };
+      }
+    },
+    useWorkerFetch: false,
     data: bytes,
     isEvalSupported: false,
     useSystemFonts: true,
     disableFontFace: true,
     stopAtErrors: true,
   });
+}
+async function pdf(bytes) {
+  const task = await pdfTask(bytes);
   try {
     const file = await task.promise,
       page = await file.getPage(1);

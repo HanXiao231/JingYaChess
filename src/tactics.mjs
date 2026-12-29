@@ -1,3 +1,4 @@
+import { materialDesk } from "./material-ui.mjs";
 import { basketDrag } from "./gestures.mjs";
 import { openEditor, esc } from "./puzzle-editor.mjs";
 import { openSheet } from "./sheet-ui.mjs";
@@ -374,6 +375,7 @@ export function mountTactics(pause, resume, gameFen) {
         ? '<div class="folders"><small>' +
           t("本地题库", "LOCAL LIBRARY") +
           "</small>" +
+          button("materials", t("教材批量录题", "Scan worksheets")) +
           button("create", t("＋ 新建习题", "+ New puzzle")) +
           button(
             "filters",
@@ -669,6 +671,11 @@ export function mountTactics(pause, resume, gameFen) {
     }
     const a = b.dataset.act;
     switch (a) {
+      case "materials":
+        return materialDesk(() => {
+          q = { category: "mine", page: 0, side: "", number: "" };
+          fetchRows();
+        });
       case "create":
       case "edit":
         return openEditor(a === "edit" ? current() : null, gameFen, (id) => {

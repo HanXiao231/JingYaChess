@@ -82,6 +82,17 @@ app.whenReady().then(() => {
   ipcMain.handle("fullscreen", (_, value) => {
     win.setFullScreen(!!value);
   });
+  ipcMain.handle("page-text",async(_,data)=>{
+ if(typeof data!=="string"||data.length>16000000||!data.startsWith("data:image/jpeg;base64,"))throw Error("Invalid scan")
+ return new Promise((resolve,reject)=>{
+ const child=require("node:child_process").execFile(path.join(process.env.SystemRoot,"System32/WindowsPowerShell/v1.0/powershell.exe"),["-NoProfile","-NonInteractive","-File",path.join(__dirname,"page-text.ps1")],{windowsHide:true,timeout:45000,maxBuffer:2000000,encoding:"utf8"},(err,out)=>{
+ if(err)return reject(Error("Windows OCR 不可用 / Windows OCR unavailable"))
+ try{resolve(JSON.parse(out))}catch{reject(Error("OCR failed"))}
+ })
+ child.stdin.on("error",reject)
+ child.stdin.end(data.slice(data.indexOf(",")+1))
+ })
+ })
   ipcMain.handle("scan-model", () => {
     const file = path.join(
       path.dirname(process.execPath),

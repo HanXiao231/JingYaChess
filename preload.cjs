@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("desk", {
   tactics: (query) => ipcRenderer.invoke("tactics", query),
   engine: (action, job) => ipcRenderer.invoke("engine", action, job),
   onEngine: (fn) => ipcRenderer.on("engine-info", (_, e) => fn(e)),
+  pageText: (data)=>ipcRenderer.invoke('page-text',data),
   scanModel: () => ipcRenderer.invoke("scan-model"),
   scanSource: (kind) => ipcRenderer.invoke("scan-source", kind),
   appearance: (mode) => ipcRenderer.invoke("appearance", mode),

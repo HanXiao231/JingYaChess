@@ -1,34 +1,9 @@
 import { esc, t, button } from "./puzzle-editor.mjs";
 import { toast } from "./ui.mjs";
-const tags = {
-  fork: ["双击", "Fork"],
-  pin: ["牵制", "Pin"],
-  skewer: ["串击", "Skewer"],
-  deflection: ["引离", "Deflection"],
-  sacrifice: ["弃子", "Sacrifice"],
-  discoveredAttack: ["闪击", "Discovered attack"],
-  attraction: ["引入", "Attraction"],
-  doubleCheck: ["双将", "Double check"],
-  mateIn1: ["一步杀", "Mate in 1"],
-  mateIn2: ["两步杀", "Mate in 2"],
-  mateIn3: ["三步杀", "Mate in 3"],
-  mateIn4: ["四步杀", "Mate in 4"],
-  mateIn5: ["五步杀", "Mate in 5"],
-  promotion: ["升变", "Promotion"],
-  castling: ["易位", "Castling"],
-  enPassant: ["吃过路兵", "En passant"],
-  opening: ["开局", "Opening"],
-  middlegame: ["中局", "Middlegame"],
-  endgame: ["残局", "Endgame"],
-  advantage: ["取得优势", "Advantage"],
-  crushing: ["胜势", "Winning"],
-  equality: ["均势", "Equality"],
-};
+import { isEnglish } from "./language.mjs";
+import { tags, groups, caption } from "./topics.cjs";
 export function topic(r) {
-  const m = JSON.parse(r.meta),
-    parts = m.tags.split(" ");
-  const k = Object.keys(tags).find((k) => parts.includes(k));
-  return k ? t(...tags[k]) : t("综合", "Mixed");
+  return caption(r, isEnglish()) || t("综合", "Mixed");
 }
 export const emptyWorkspace = () => ({
   active: 0,
@@ -123,15 +98,49 @@ export function tools(ws, query, selected, tab, refresh) {
     const target = find("#tools083");
     if (tab === "filters") {
       target.innerHTML =
-        '<div class="bar081">' +
-        select(
-          "theme",
-          [
-            ["", t("全部主题", "All themes")],
-            ...Object.entries(tags).map(([k, v]) => [k, t(...v)]),
-          ],
-          filter.theme,
+        '<div class="bar081 filterBar091">' +
+        button("apply", t("应用筛选", "Apply filters"), "primary") +
+        button("clear", t("重置", "Clear")) +
+        (query.category !== "all"
+          ? '<label><input id="scope091" type="checkbox">' +
+            t("全库", "All folders") +
+            "</label>"
+          : "") +
+        '<strong id="count091"></strong></div><p>' +
+        t(
+          "同组满足任一项，不同组须同时满足。留空不限。",
+          "Any within a group, all across groups. Leave blank for all.",
         ) +
+        "</p>" +
+        groups
+          .map(
+            (group, i) =>
+              '<fieldset class="topics091"><legend>' +
+              [
+                t("类别", "Category"),
+                t("阶段", "Phase"),
+                t("杀棋步数", "Mate length"),
+                t("战术主题", "Motifs"),
+              ][i] +
+              "</legend>" +
+              group
+                .map(
+                  (k) =>
+                    '<label><input type="checkbox" data-topic="' +
+                    k +
+                    '" ' +
+                    ((filter.themes || [filter.theme]).includes(k)
+                      ? "checked"
+                      : "") +
+                    ">" +
+                    t(...tags[k]) +
+                    "</label>",
+                )
+                .join("") +
+              "</fieldset>",
+          )
+          .join("") +
+        '<div class="bar081">' +
         select(
           "status",
           [["", t("全部状态", "All states")], ...states],
@@ -163,10 +172,6 @@ export function tools(ws, query, selected, tab, refresh) {
         "> " +
         t("仅收藏", "Favorites only") +
         "</label>" +
-        '<div class="bar081">' +
-        button("apply", t("应用筛选", "Apply filters"), "primary") +
-        button("clear", t("重置", "Clear")) +
-        "</div>" +
         '<div class="bar081"><input id="preset083" placeholder="' +
         t("筛选方案名", "Filter name") +
         '">' +
@@ -274,6 +279,29 @@ export function tools(ws, query, selected, tab, refresh) {
         "</label>" +
         button("export", t("导出 JSON", "Export JSON"));
     }
+    if (tab === "filters") {
+      let timer,
+        version = 0;
+      target.oninput = () => {
+        const id = ++version;
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          if (!target.isConnected) return;
+          const label = find("#count091");
+          const category = find("#scope091")?.checked ? "all" : query.category;
+          const result = await desk.tactics({
+            category,
+            ids: category === "basket" ? basket(ws).ids : [],
+            side: query.side,
+            filter: collect(),
+            countOnly: true,
+          });
+          if (id === version && label.isConnected)
+            label.textContent = result.total + t(" 题", " matches");
+        }, 125);
+      };
+      target.oninput();
+    }
     find("#basket083").onchange = (e) => {
       ws.active = +e.target.value;
       save();
@@ -306,14 +334,13 @@ export function tools(ws, query, selected, tab, refresh) {
   }
   function collect() {
     const f = { kids: find("#kids").checked, star: find("#star").checked };
-    for (const k of [
-      "theme",
-      "text",
-      "group",
-      "status",
-      ...filters.map((v) => v[0]),
-    ])
+    for (const k of ["text", "group", "status", ...filters.map((v) => v[0])])
       if (val(k)) f[k] = val(k);
+    const themes = Array.from(
+      d.querySelectorAll("[data-topic]:checked"),
+      (el) => el.dataset.topic,
+    );
+    if (themes.length) f.themes = themes;
     return f;
   }
   d.oncancel = (e) => {
@@ -344,6 +371,7 @@ export function tools(ws, query, selected, tab, refresh) {
           return paint();
         case "apply":
         case "clear":
+          if (find("#scope091")?.checked) query.category = "all";
           query.filter = k === "clear" ? {} : collect();
           query.page = 0;
           query.number = "";
@@ -387,7 +415,9 @@ export function tools(ws, query, selected, tab, refresh) {
               ? desk.tactics({
                   ...query,
                   category:
-                    query.category === "basket" ? "all" : query.category,
+                    find("#scope091")?.checked || query.category === "basket"
+                      ? "all"
+                      : query.category,
                   filter,
                   draw: size,
                   side,
