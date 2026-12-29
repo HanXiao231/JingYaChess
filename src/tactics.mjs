@@ -1,4 +1,5 @@
 import { openEditor, esc } from "./puzzle-editor.mjs";
+import { solve } from "./solve.mjs";
 import { piece } from "./pieces.mjs";
 import { $, prefs, dialog } from "./ui.mjs";
 import { isEnglish } from "./language.mjs";
@@ -195,6 +196,7 @@ export function mountTactics(pause, resume, gameFen) {
       button("flip", t("翻转", "Flip"), RotateCw) +
       button("copy", t("复制 FEN", "Copy FEN"), Copy) +
       "</div>" +
+      button("solve", t("棋盘答题", "Solve"), null, true) +
       '<div class="solution">' +
       button(
         "answer",
@@ -566,6 +568,8 @@ export function mountTactics(pause, resume, gameFen) {
           cfg.right = true;
           fetchRows();
         });
+      case "solve":
+        return solve(current(), () => fetchRows());
       case "retry":
         return fetchRows();
       case "clear":

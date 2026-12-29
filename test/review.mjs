@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Study } from "../src/game.mjs";
 import { scope } from "../src/review-core.mjs";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.8.1/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.8.2/静雅棋境.exe",
 );
 const dir = (process.env.JY_TEST_DIR = fs.mkdtempSync(
   path.resolve(".build/review-"),

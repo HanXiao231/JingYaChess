@@ -173,6 +173,44 @@ function register(ipc, app, data) {
     return { dir };
   });
   let catalog;
+  const { Engine } = require("./engine.cjs");
+  let busy = false;
+  ipc.handle("puzzle-analysis", async (_, job) => {
+    if (busy) throw Error("Engine busy");
+    busy = true;
+    let worker;
+    try {
+      require("./puzzle-core.cjs").position(job.position);
+      return await new Promise((resolve, reject) => {
+        const rows = new Map();
+        worker = new Engine(
+          path.join(
+            path.dirname(process.execPath),
+            "engine",
+            "stockfish-windows-x86-64-universal.exe",
+          ),
+          (event) => {
+            if (event.error) reject(Error(event.error));
+            if (event.info) rows.set(event.info.rank, event.info);
+            if (event.done)
+              resolve([...rows.values()].sort((a, b) => a.rank - b.rank));
+          },
+        );
+        worker.request({
+          id: 1,
+          position: job.position,
+          threads: 2,
+          hash: 64,
+          multi: 5,
+          depth: job.depth || 14,
+          ms: 1500,
+        });
+      });
+    } finally {
+      worker?.stop();
+      busy = false;
+    }
+  });
   ipc.handle("tactics", (_, q) => {
     if (
       fs.existsSync(pointer) &&

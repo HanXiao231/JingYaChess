@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 const dir = fs.mkdtempSync(path.resolve(".build/styles-restart-"));
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.8.1/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.8.2/静雅棋境.exe",
 );
 for (const run of [0, 1]) {
   const app = await electron.launch({

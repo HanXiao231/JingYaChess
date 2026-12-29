@@ -1,0 +1,501 @@
+import {
+  question,
+  insertLine,
+  position,
+  mainLine,
+  decode,
+} from "./puzzle-core.mjs";
+import { t, esc, playBoard, button } from "./puzzle-editor.mjs";
+import { isEnglish } from "./language.mjs";
+import { makeSquare } from "chessops/util";
+import { makeFen } from "chessops/fen";
+import { grade, engineGrade } from "./judging.mjs";
+const cache = new Map();
+async function analyze(pos, depth) {
+  const position = makeFen(pos.toSetup()),
+    key = position + "|" + depth;
+  if (!cache.has(key)) {
+    const result = await desk.puzzleAnalysis({ position, depth });
+    if (cache.size >= 100) cache.delete(cache.keys().next().value);
+    cache.set(key, result);
+  }
+  return cache.get(key);
+}
+const menu = (id, items, v) =>
+  '<select id="' +
+  id +
+  '">' +
+  items
+    .map(
+      ([key, label, en]) =>
+        '<option value="' +
+        key +
+        '" ' +
+        (key === v ? "selected" : "") +
+        ">" +
+        t(label, en || key) +
+        "</option>",
+    )
+    .join("") +
+  "</select>";
+export function solve(row, updated) {
+  const doc = row.body
+    ? JSON.parse(row.body)
+    : { fen: row.fen, questions: [question()] };
+  if (!row.body) {
+    insertLine(row.fen, doc.questions[0].root, [], row.answer);
+    if (row.category !== "lichess") {
+      doc.questions[0].mode = "goal";
+      doc.questions[0].goal = "mate";
+    }
+  }
+  const d = document.createElement("dialog");
+  d.id = "solver";
+  d.className = "studio";
+  document.body.append(d);
+  d.showModal();
+  let index = 0,
+    q,
+    pos,
+    node,
+    selected,
+    flipped = !!doc.flipped,
+    history,
+    trial,
+    step,
+    mode,
+    hint,
+    done,
+    wrong,
+    feedback = "",
+    pending = false,
+    engine = "",
+    revealed = false,
+    timer;
+  const find = (s) => d.querySelector(s);
+  const modes = [
+    ["multi", "多答案"],
+    ["strict", "严格主线"],
+    ["goal", "目标"],
+    ["hybrid", "混合"],
+    ["engine", "引擎"],
+    ["teacher", "教师判断"],
+    ["show", "自由展示"],
+  ];
+  function start(resetMode = true) {
+    clearTimeout(timer);
+    q = doc.questions[index];
+    pos = position(row.fen);
+    node = q.root;
+    history = [];
+    step = hint = 0;
+    trial = selected = undefined;
+    done = wrong = revealed = false;
+    feedback = engine = "";
+    if (resetMode) mode = q.mode || "multi";
+    d.innerHTML =
+      '<div class="bar081 heading"><strong>' +
+      t("棋盘答题", "Solve") +
+      " · #" +
+      row.id +
+      "</strong>" +
+      doc.questions
+        .map((_, i) =>
+          button("q:" + i, "Q" + (i + 1), i === index ? "chosen" : ""),
+        )
+        .join("") +
+      '<div class="grow"></div>' +
+      button("flip", t("翻转", "Flip")) +
+      button("reset", t("重做", "Reset")) +
+      button("close", "✕") +
+      '</div><div class="columns081"><section><div id="solveBoard"></div><div class="bar081"><strong id="who"></strong><div class="grow"></div>' +
+      menu("promote082", [
+        ["q", "♕", "♕"],
+        ["r", "♖", "♖"],
+        ["b", "♗", "♗"],
+        ["n", "♘", "♘"],
+      ]) +
+      '</div></section><section><h3 id="prompt082"></h3><div class="bar081">' +
+      menu("mode082", modes, mode) +
+      menu("scope082", [
+        ["line", "完整路线", "Full line"],
+        ["first", "仅首着", "First move"],
+      ]) +
+      menu("submit082", [
+        ["now", "立即判定", "Instant"],
+        ["try", "试走后提交", "Confirm"],
+      ]) +
+      menu("reply082", [
+        ["manual", "手动应招", "Manual"],
+        ["auto", "立即应招", "Auto"],
+        ["delay", "延迟 0.5 秒", "Delay"],
+        ["both", "自行走双方", "Both sides"],
+        ["random", "随机防守", "Random"],
+        ["key", "重点路线", "Key line"],
+      ]) +
+      "</div>" +
+      '<div class="bar081"><input id="san082" placeholder="SAN / UCI">' +
+      button("play", t("走棋", "Play"), "primary") +
+      '</div><div id="result082" class="notice"></div><div class="bar081" id="ops082"></div><div id="route082"></div><div class="bar081">' +
+      button("hint", t("逐级提示", "Hint")) +
+      button("reveal", t("答案与解析", "Solution")) +
+      button("undo", t("退一步", "Undo")) +
+      '</div><div id="hints082"></div><details><summary>' +
+      t("教师复核 · Stockfish 19", "Teacher review · Stockfish 19") +
+      '</summary><div class="bar081">' +
+      menu(
+        "depth082",
+        [8, 12, 16, 20].map((n) => [n, "深度 " + n, "Depth " + n]),
+        12,
+      ) +
+      menu(
+        "tol082",
+        [0, 0.1, 0.3, 0.5, 1].map((n) => [n, "容差 " + n, "Tolerance " + n]),
+      ) +
+      button("verify", t("分析", "Analyze")) +
+      '</div><div id="engine082"></div><div id="accept082"></div></details></section></div>';
+    find("#prompt082").textContent =
+      (isEnglish() ? q.en : q.zh) ||
+      q.zh ||
+      q.en ||
+      (row.body || row.category === "lichess"
+        ? t("找出最佳着法", "Find the best move")
+        : t("一步杀", "Mate in one"));
+    find("#mode082").onchange = (e) => {
+      mode = e.target.value;
+      start(false);
+    };
+    find("#san082").onkeydown = (e) => {
+      if (e.key === "Enter") find("[data-do=play]").click();
+    };
+    paint();
+  }
+  function alternates() {
+    return node?.children.filter((c) => c.correct !== false) || [];
+  }
+  function paint() {
+    const p = trial?.next || pos;
+    find("#solveBoard").innerHTML = playBoard(
+      makeFen(p.toSetup()),
+      flipped,
+      selected,
+    );
+    find("#who").textContent =
+      p.turn === "white"
+        ? t("白方走", "White to move")
+        : t("黑方走", "Black to move");
+    const ops = find("#ops082");
+    ops.innerHTML = "";
+    if (trial) {
+      if (!trial.graded)
+        ops.innerHTML = button("submit", t("提交", "Submit"), "primary");
+      else if (trial.ok === null)
+        ops.innerHTML =
+          button("yes", t("教师判对", "Accept")) +
+          button("no", t("判错", "Reject"));
+      else if (trial.entry?.children.length)
+        ops.innerHTML = button("refute", t("演示反驳", "Refutation"));
+      ops.innerHTML += button("retry", t("重试", "Retry"));
+    } else if (history.length % 2 && !done && mode !== "show") {
+      ops.innerHTML =
+        find("#reply082").value === "both"
+          ? t("自行走双方", "Play both sides")
+          : alternates()
+              .map((c, i) => button("reply:" + i, esc(c.san)))
+              .join("") ||
+            t("请在棋盘上走防守着", "Play a defense on the board");
+    }
+    find("#result082").textContent = feedback;
+    find("#result082").classList.toggle("bad", wrong);
+    find("#route082").textContent = [...history.map((h) => h.san), trial?.san]
+      .filter(Boolean)
+      .join("   ");
+    find("#engine082").textContent = engine;
+    find("#accept082").innerHTML =
+      trial && doc.id
+        ? button("add", t("收录为正确变化", "Add as solution")) +
+          button("error", t("收录为错解", "Add as error"))
+        : "";
+    const c = alternates()[0];
+    const hints = [
+      node?.hint || q.hint || t("寻找强制着法", "Look for forcing moves"),
+      doc.tags || t("留意对方的防守", "Consider defenses"),
+      q.goal || t("比较候选着", "Compare candidates"),
+      c?.uci.slice(0, 2),
+      c?.uci.slice(2, 4),
+      c?.uci,
+      c?.san,
+      mainLine(node || { children: [] }),
+    ];
+    find("#hints082").textContent = revealed
+      ? [
+          mainLine(q.root),
+          q.notes,
+          ...q.root.children.map((m) =>
+            [m.san, m.correct === false ? "✗" : "✓", m.note, mainLine(m)]
+              .filter(Boolean)
+              .join(" "),
+          ),
+        ].join("\n")
+      : hint
+        ? hint + "/8 · " + (hints[hint - 1] || "—")
+        : "";
+  }
+  function advance(move, defense = false) {
+    history.push({ pos, node, san: move.san, uci: move.uci });
+    pos = move.next;
+    node = move.entry;
+    trial = selected = undefined;
+    engine = "";
+    wrong = false;
+    hint = 0;
+    if (!defense) step++;
+    const mateMode =
+      (mode === "goal" || (mode === "hybrid" && !node)) &&
+      (q.goal || "mate") === "mate";
+    done =
+      mode !== "show" &&
+      (pos.isEnd() ||
+        (!defense && find("#scope082")?.value === "first") ||
+        (!alternates().length && (!mateMode || pos.isCheckmate())));
+    feedback =
+      mode === "show"
+        ? ""
+        : done
+          ? t("完成", "Complete") +
+            " · " +
+            q.points +
+            " " +
+            t("分", "pts") +
+            (pos.isCheckmate() && step < (q.limit || 1)
+              ? t(" · 更短解", " · Shorter mate")
+              : "")
+          : defense
+            ? t("请继续", "Continue")
+            : t("正确", "Correct");
+    if (node?.note) feedback += " · " + node.note;
+    paint();
+    const kind = find("#reply082").value;
+    if (
+      !defense &&
+      !done &&
+      mode !== "show" &&
+      alternates().length &&
+      ["auto", "delay", "random", "key"].includes(kind)
+    ) {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => {
+          if (!trial && history.length % 2)
+            reply(
+              kind === "random"
+                ? Math.floor(Math.random() * alternates().length)
+                : kind === "key"
+                  ? Math.max(
+                      0,
+                      alternates().findIndex((m) => m.key),
+                    )
+                  : 0,
+            );
+        },
+        kind === "auto" ? 0 : 500,
+      );
+    }
+  }
+  function reply(n) {
+    const c = alternates()[n];
+    if (c) advance(grade(pos, node, c.uci, { mode: "multi" }), true);
+  }
+  async function submit() {
+    const m = trial;
+    if (mode === "engine") {
+      feedback = t("分析中…", "Analyzing…");
+      paint();
+      const rows = await analyze(pos, +find("#depth082").value);
+      m.ok = engineGrade(rows, m.uci, +find("#tol082").value);
+    }
+    m.graded = true;
+    if (m.ok === true) return advance(m);
+    wrong = m.ok === false;
+    feedback = wrong
+      ? t("未通过，可重试", "Not accepted. Try again.")
+      : t("待教师判断", "Teacher decision required");
+    if (m.entry?.note) feedback += " · " + m.entry.note;
+    paint();
+  }
+  async function play(input) {
+    if (!input || done || trial) return;
+    clearTimeout(timer);
+    const defense = history.length % 2 === 1;
+    const m = grade(
+      pos,
+      node,
+      input,
+      { ...q, mode: defense ? "multi" : mode },
+      step + 1,
+    );
+    if (mode === "show") return advance(m, defense);
+    if (defense) {
+      if (mode !== "goal" && alternates().length && !m.ok)
+        throw Error(t("请选择已录入的防守", "Choose a recorded defense"));
+      return advance(m, true);
+    }
+    trial = m;
+    if (find("#submit082").value === "try") {
+      feedback = t("试走 · 请提交", "Trial · Submit when ready");
+      paint();
+    } else await submit();
+  }
+  d.onclick = async (e) => {
+    if (pending) return;
+    pending = true;
+    try {
+      const sq = e.target.closest("[data-index]");
+      if (sq && !trial && !done) {
+        if (selected == null) {
+          selected = +sq.dataset.index;
+          paint();
+          return;
+        }
+        const from = selected,
+          to = +sq.dataset.index;
+        selected = undefined;
+        if (from === to) {
+          paint();
+          return;
+        }
+        await play(
+          makeSquare(from) +
+            makeSquare(to) +
+            (pos.board.get(from)?.role === "pawn" && (to < 8 || to >= 56)
+              ? find("#promote082").value
+              : ""),
+        );
+        return;
+      }
+      const [act, arg] = (
+        e.target.closest("[data-do]")?.dataset.do || ""
+      ).split(":");
+      switch (act) {
+        case "close":
+          return d.close();
+        case "reset":
+          return start(false);
+        case "q":
+          index = +arg;
+          return start();
+        case "flip":
+          flipped = !flipped;
+          break;
+        case "hint":
+          hint = Math.min(8, hint + 1);
+          revealed = false;
+          break;
+        case "reveal":
+          revealed = !revealed;
+          hint = 0;
+          break;
+        case "play":
+          await play(find("#san082").value);
+          find("#san082").value = "";
+          return;
+        case "reply":
+          return reply(+arg);
+        case "submit":
+          return await submit();
+        case "yes":
+          return advance(trial);
+        case "no":
+          trial.ok = false;
+          trial.graded = true;
+          wrong = true;
+          feedback = t("未通过", "Incorrect");
+          break;
+        case "refute": {
+          const p = trial.next.clone(),
+            m = trial.entry.children[0];
+          p.play(decode(p, m.uci).move);
+          find("#solveBoard").innerHTML = playBoard(
+            makeFen(p.toSetup()),
+            flipped,
+          );
+          find("#result082").textContent = "↳ " + m.san + " " + (m.note || "");
+          return;
+        }
+        case "undo":
+        case "retry": {
+          clearTimeout(timer);
+          if (!trial && history.length) {
+            const h = history.pop();
+            pos = h.pos;
+            node = h.node;
+            step = Math.ceil(history.length / 2);
+          }
+          trial = selected = undefined;
+          feedback = engine = "";
+          wrong = done = revealed = false;
+          hint = 0;
+          break;
+        }
+        case "verify": {
+          const rows = await analyze(pos, +find("#depth082").value);
+          engine = rows
+            .map((r) => {
+              const p = pos.clone();
+              return (
+                (r.kind === "mate"
+                  ? "#" + r.value
+                  : (r.value / 100).toFixed(2)) +
+                "  " +
+                r.pv
+                  .slice(0, 6)
+                  .map((u) => {
+                    const m = decode(p, u);
+                    p.play(m.move);
+                    return m.san;
+                  })
+                  .join(" ")
+              );
+            })
+            .join("\n");
+          break;
+        }
+        case "add":
+        case "error": {
+          const copy = structuredClone(doc),
+            root = copy.questions[index].root;
+          const route = insertLine(
+            doc.fen,
+            root,
+            [],
+            [...history.map((h) => h.uci), trial.uci].join(" "),
+          );
+          const target = route.reduce((n, i) => n.children[i], root);
+          target.correct = act === "add";
+          await desk.tactics({ op: "save", item: copy });
+          updated();
+          d.close();
+          return;
+        }
+        default:
+          return;
+      }
+      paint();
+    } catch (err) {
+      if (trial && !trial.graded && mode === "engine") {
+        trial.ok = null;
+        trial.graded = true;
+      }
+      feedback = err.message;
+      wrong = true;
+      paint();
+    } finally {
+      pending = false;
+    }
+  };
+  d.onclose = () => {
+    clearTimeout(timer);
+    d.remove();
+  };
+  start();
+}

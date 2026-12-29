@@ -166,8 +166,70 @@ export function openEditor(row, getGame, saved) {
         button("remove", t("删除分支", "Delete branch")) +
         "</div>" +
         field("node", "note", t("本步讲解 / 错因", "Move note / error")) +
-        field("node", "score", t("本步分值", "Move score"), "number")
+        field("node", "score", t("本步分值", "Move score"), "number") +
+        field("node", "hint", t("本步提示", "Hint")) +
+        "<label>" +
+        t("教学评价", "Move rating") +
+        '<select data-target="node" data-key="grade">' +
+        [
+          "—",
+          "精彩",
+          "好棋",
+          "正确",
+          "可接受",
+          "一般",
+          "不精确",
+          "错误",
+          "严重错误",
+          "唯一着法",
+        ]
+          .map(
+            (z, n) =>
+              '<option value="' +
+              n +
+              '" ' +
+              (+activeNode.grade === n ? "selected" : "") +
+              ">" +
+              t(
+                z,
+                [
+                  "—",
+                  "Brilliant",
+                  "Good",
+                  "Correct",
+                  "Acceptable",
+                  "Normal",
+                  "Inaccuracy",
+                  "Mistake",
+                  "Blunder",
+                  "Only move",
+                ][n],
+              ) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>"
       : "";
+  }
+  function ruleSelect(k, options, labels) {
+    return (
+      '<select data-target="q" data-key="' +
+      k +
+      '">' +
+      options
+        .map(
+          (v, j) =>
+            '<option value="' +
+            v +
+            '" ' +
+            (ask()[k] === v ? "selected" : "") +
+            ">" +
+            t(labels[j], v) +
+            "</option>",
+        )
+        .join("") +
+      "</select>"
+    );
   }
   function render() {
     const draft = localStorage.getItem(draftKey);
@@ -251,6 +313,28 @@ export function openEditor(row, getGame, saved) {
       ) +
       "</small>" +
       detail("notes", t("本问解析", "Explanation"), "area") +
+      "<details><summary>" +
+      t("判题与目标", "Grading and goal") +
+      "</summary>" +
+      ruleSelect(
+        "mode",
+        ["multi", "strict", "goal", "hybrid", "engine", "teacher", "show"],
+        ["多答案", "严格主线", "按目标", "混合", "引擎", "教师判断", "展示"],
+      ) +
+      ruleSelect(
+        "goal",
+        ["mate", "check", "capture", "reach", "material", "legal"],
+        ["限步将死", "将军", "吃子", "到达指定格", "本步得到子力", "合法走法"],
+      ) +
+      detail(
+        "limit",
+        t("杀棋步数（默认 1）", "Mate in (default 1)"),
+        "number",
+      ) +
+      detail("target", t("目标格，例如 e4", "Target square, e.g. e4")) +
+      detail("gain", t("子力值", "Material gain"), "number") +
+      detail("hint", t("思路提示", "Hint")) +
+      "</details>" +
       '<div class="pair081">' +
       detail("difficulty", t("难度 1–10", "Level 1–10"), "number") +
       detail("points", t("分值", "Points"), "number") +

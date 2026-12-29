@@ -562,3 +562,30 @@ dialog.studio {
 #tactics.present #preview080 {
   overflow: auto;
 }
+
+#solver .diagram {
+  width: min(100%, calc(94vh - 158px));
+}
+#result082 {
+  font-size: 1.12rem;
+  font-weight: bold;
+}
+#hints082,
+#engine082,
+#route082 {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  color: var(--mint);
+}
+#route082:not(:empty) {
+  background: var(--bg);
+  border-radius: 8px;
+}
+#prompt082 {
+  overflow-wrap: anywhere;
+}
+#solver select {
+  max-width: 158px;
+}
