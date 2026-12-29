@@ -29,7 +29,7 @@
   display: none;
 }
 #engineTab.enabled {
-  background: #2c473b;
+  background: var(--ui-green, #2c473b);
   color: var(--mint);
 }
 #enginePanel {
@@ -73,7 +73,7 @@
   flex: 1;
   min-width: 0;
   text-align: left;
-  background: #191e22;
+  background: var(--ui-soft, #191e22);
   display: block;
   white-space: nowrap;
   overflow: hidden;
@@ -86,7 +86,7 @@
   font-family: Consolas;
 }
 #enginePanel .pv button:hover {
-  background: #35413f;
+  background: var(--ui-green, #35413f);
 }
 #enginePanel #engineLabel:empty {
   display: none;
@@ -159,7 +159,7 @@
   display: block;
   text-overflow: ellipsis;
   overflow: hidden;
-  color: #b2bcc7;
+  color: var(--ui-label, #b2bcc7);
 }
 #openingName:hover {
   color: var(--mint);
@@ -187,7 +187,7 @@
 #reviewProgress {
   padding: 6px 10px;
   gap: 6px;
-  background: #182721;
+  background: var(--ui-green, #182721);
   flex: none;
 }
 #reviewProgress progress {
@@ -223,7 +223,7 @@ dialog:has(#reviewReport) {
 }
 #rvStats > div {
   padding: 12px 15px;
-  background: #172325;
+  background: var(--ui-green, #172325);
   border: 1px solid #335048;
   border-radius: 10px;
   display: grid;
@@ -244,7 +244,7 @@ dialog:has(#reviewReport) {
 }
 #reviewReport details {
   margin: 9px 0;
-  color: #b7c9d3;
+  color: var(--ui-label, #b7c9d3);
   line-height: 1.65;
 }
 #reviewReport summary {
@@ -255,21 +255,21 @@ dialog:has(#reviewReport) {
   display: grid;
   grid-template-columns: 115px 1fr 148px;
   align-items: start;
-  border-top: 1px solid #39414a;
+  border-top: 1px solid var(--ui-border, #39414a);
   gap: 12px;
   padding: 12px 0;
   line-height: 1.65;
 }
 .rvRow button {
-  background: #32423e;
+  background: var(--ui-green, #32423e);
   color: var(--mint);
 }
 .rvRow.critical button {
-  color: #ffbd7d;
-  background: #443529;
+  color: var(--ui-warningText, #ffbd7d);
+  background: var(--ui-warningBg, #443529);
 }
 .rvRow small {
-  color: #a3b3bd;
+  color: var(--ui-label, #a3b3bd);
 }
 .rvRow select {
   width: 100%;

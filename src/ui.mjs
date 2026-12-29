@@ -123,6 +123,7 @@ export const themes = [
   ["自选", "#f3dfbc", "#947154"],
 ];
 export const prefs = {
+  appearance: "dark",
   theme: 0,
   style: 0,
   speed: 200,
@@ -134,7 +135,21 @@ export const prefs = {
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem("board") || "{}"));
 } catch {}
+const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+function appearance() {
+  const mode =
+    prefs.appearance === "auto"
+      ? systemLight.matches
+        ? "light"
+        : "dark"
+      : prefs.appearance;
+  if (document.documentElement.dataset.appearance === mode) return;
+  document.documentElement.dataset.appearance = mode;
+  desk.appearance(mode).catch(() => {});
+}
+systemLight.addEventListener("change", appearance);
 export function colors() {
+  appearance();
   const [a, b] =
     prefs.theme === 5 ? prefs.custom : themes[prefs.theme].slice(1);
   document.documentElement.style.setProperty("--light", a);
@@ -145,6 +160,7 @@ export function colors() {
 }
 export function settings(redraw) {
   const html =
+    '<label class="row">界面主题<select id="appearance"><option value="dark">经典深色</option><option value="light">浅色</option><option value="navy">深蓝</option><option value="warm">暖色</option><option value="auto">跟随系统</option></select></label>' +
     '<strong>棋盘配色</strong><div id="themes"></div><div id="custom" hidden>浅格 <input type="color" id="light"> 深格 <input type="color" id="dark"></div>' +
     '<div class="row">棋子样式<select id="style"><option>经典</option><option>扁平</option><option>粗轮廓</option><option>卡通</option></select></div>' +
     '<div class="row">移动动画 <span id="speedLabel"></span><input id="speed" type="range" min="0" max="800" step="50"></div>' +
@@ -163,6 +179,11 @@ export function settings(redraw) {
       )
       .join("");
   dialog("棋盘设置", html, [["完成", true, "primary"]], () => {
+    $("appearance").value = prefs.appearance;
+    $("appearance").onchange = () => {
+      prefs.appearance = $("appearance").value;
+      update();
+    };
     function update() {
       colors();
       $("custom").hidden = prefs.theme !== 5;

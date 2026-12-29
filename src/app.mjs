@@ -2,7 +2,8 @@ import { scanner } from "./scan.mjs";
 import { analysis } from "./analysis.mjs";
 let analyzer;
 import { books } from "./books.mjs";
-let workspace;
+let workspace,
+  reviewRevision = 0;
 import { packPosition, unpackPosition } from "./lesson.mjs";
 import { classroom } from "./classroom.mjs";
 import { parsePiece, EMPTY_FEN } from "chessops/fen";
@@ -657,6 +658,8 @@ $("open").onclick = async () => {
 async function save(asFen, copyOnly = false, plain = false) {
   const annotated = !!(draft && asFen && !plain && room.marked);
   try {
+    const revision = reviewRevision,
+      original = study;
     const ok = await desk.save(
       (asFen ? "棋盘局面" : study.name) + (copyOnly ? "-课堂演示" : ""),
       annotated ? "crpos" : asFen ? "fen" : "pgn",
@@ -668,6 +671,10 @@ async function save(asFen, copyOnly = false, plain = false) {
       copyOnly,
     );
     if (ok) {
+      if (original !== study || revision !== reviewRevision) {
+        toast("已保存当时的快照。随后仍有修改，请再次保存");
+        return false;
+      }
       if (!asFen && !copyOnly) study.dirty = false;
       if (draft && !copyOnly && (!plain || !room.marked)) edited = false;
       render();
@@ -724,7 +731,7 @@ $("settings").onclick = () =>
   });
 $("help").onclick = () =>
   dialog(
-    "静雅棋境 · 0.5.0 截图识别版",
+    "静雅棋境 · 0.6.0 离线教学版",
     "<p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。完整教案请点「存入棋谱库」或 Ctrl+Shift+S。Ctrl+左右键切换章节。</p><p>右侧当前局面旁点击「截图识别」，也可直接粘贴或拖入棋盘图片，核对后在新标签打开。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
     [["知道了", true, "primary"]],
   );
@@ -774,7 +781,10 @@ const room = classroom({
   },
 });
 analyzer = analysis({
-  changed: () => workspace?.trigger(),
+  changed: () => {
+    reviewRevision++;
+    workspace?.trigger();
+  },
   study: () => study,
   draft: () => draft,
   flip: () => flipped,
@@ -784,6 +794,7 @@ analyzer = analysis({
 });
 render();
 workspace = books({
+  revision: () => reviewRevision,
   room,
   render,
   read: () => ({

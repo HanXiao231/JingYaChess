@@ -20,7 +20,7 @@ header {
 }
 #shelf {
   height: 41px;
-  background: #20252a;
+  background: var(--ui-layer, #20252a);
   padding: 0 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -31,7 +31,7 @@ header {
 }
 #files > div {
   border-radius: 6px;
-  background: #181b1f;
+  background: var(--ui-soft, #181b1f);
   gap: 0;
 }
 #files button:first-child {
@@ -44,7 +44,7 @@ header {
 #library,
 #store,
 .chosen {
-  background: #30483e;
+  background: var(--ui-green, #30483e);
   color: var(--mint);
 }
 #shelf button {
@@ -113,14 +113,14 @@ header {
 .catalogRow,
 .chapterRow,
 .batchRow {
-  background: #292e34;
+  background: var(--ui-layer, #292e34);
   border-radius: 9px;
   padding: 10px;
   margin: 2px;
 }
 .catalogRow:hover,
 .chapterRow.chosen {
-  background: #32413f;
+  background: var(--ui-green, #32413f);
 }
 .thumb {
   display: grid;
@@ -156,14 +156,14 @@ header {
 #format button,
 #tools button,
 .catalogRow button {
-  background: #364049;
+  background: var(--ui-control, #364049);
 }
 #rich,
 #writer textarea {
   user-select: text;
-  border: 1px solid #485057;
+  border: 1px solid var(--ui-border, #485057);
   border-radius: 7px;
-  background: #15191d;
+  background: var(--ui-soft, #15191d);
   padding: 10px;
   overflow: auto;
 }
@@ -184,7 +184,7 @@ header {
   display: block;
 }
 .richView {
-  border-top: 1px solid #46534f;
+  border-top: 1px solid var(--ui-border, #46534f);
   margin-top: 16px;
   padding-top: 12px;
   white-space: normal;
@@ -193,7 +193,7 @@ header {
   width: 100%;
 }
 .classChapters {
-  background: #182022;
+  background: var(--ui-soft, #182022);
   border-radius: 9px;
 }
 #classBar .classChapters button {

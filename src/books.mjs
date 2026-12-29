@@ -235,9 +235,13 @@ export function books(api) {
     }
     return b;
   }
-  function saved(id, title) {
+  function saved(id, title, revision) {
     if (id) current().id = id;
     current().title = title;
+    if (revision !== api.revision()) {
+      info();
+      return false;
+    }
     current().modified = false;
     for (const c of current().chapters) {
       c.edited = false;
@@ -246,19 +250,30 @@ export function books(api) {
     api.clean();
     info();
     trigger();
+    return true;
   }
-  const lib = library({ add, snapshot, saved, current });
+  const lib = library({
+    add,
+    snapshot,
+    saved,
+    current,
+    revision: api.revision,
+  });
   $("library").onclick = lib.open;
   $("store").onclick = lib.store;
   $("bookSave").onclick = async () => {
     if (api.room.teaching) return toast("请退出课堂后再导出完整教案");
     try {
-      const b = snapshot();
+      const b = snapshot(),
+        revision = api.revision();
       if (
         await desk.save(b.title, "jyq", JSON.stringify({ version: 1, book: b }))
       ) {
-        saved(null, b.title);
-        toast("完整教案已另存");
+        toast(
+          saved(null, b.title, revision)
+            ? "完整教案已另存"
+            : "已另存教案快照，新增分析结果仍需保存",
+        );
       }
     } catch (e) {
       toast(e.message);

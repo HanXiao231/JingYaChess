@@ -5,7 +5,11 @@ import { Resvg } from "@resvg/resvg-js";
 import pngToIco from "png-to-ico";
 import { rcedit } from "rcedit";
 import { mark } from "./src/pieces.mjs";
-const dest = "release/静雅棋境-0.5.0";
+const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid version");
+const dest = "release/静雅棋境-" + version;
+if (["本地数据", "棋谱库"].some((dir) => fs.existsSync(path.join(dest, dir))))
+  throw Error("请用干净的新版本目录构建，避免混入已有备课数据");
 const out = dest + "/resources/app";
 if (process.argv.includes("--dist")) {
   fs.cpSync(".build/sf19/stockfish", dest + "/engine", { recursive: true });
@@ -23,6 +27,7 @@ for (const f of [
   "engine.cjs",
   "src/analysis.css",
   "src/scan.css",
+  "src/appearance.css",
   "main.cjs",
   "storage.cjs",
   "src/books.css",
@@ -35,7 +40,7 @@ fs.writeFileSync(
     name: "jingya-chess",
     productName: "静雅棋境",
     main: "main.cjs",
-    version: "0.5.0",
+    version: version,
   }),
 );
 await build({
@@ -60,8 +65,8 @@ if (process.argv.includes("--dist")) {
       OriginalFilename: "静雅棋境.exe",
       CompanyName: "ChessRealm",
     },
-    "product-version": "0.5.0",
-    "file-version": "0.5.0",
+    "product-version": version,
+    "file-version": version,
   });
 }
 fs.cpSync("examples", dest + "/示例棋谱", { recursive: true });

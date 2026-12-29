@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("desk", {
   onEngine: (fn) => ipcRenderer.on("engine-info", (_, e) => fn(e)),
   scanModel: () => ipcRenderer.invoke("scan-model"),
   scanSource: (kind) => ipcRenderer.invoke("scan-source", kind),
+  appearance: (mode) => ipcRenderer.invoke("appearance", mode),
   vault: (op, value) => ipcRenderer.invoke("vault", op, value),
   recovery: (text) => ipcRenderer.sendSync("recovery", text),
   open: () => ipcRenderer.invoke("open"),

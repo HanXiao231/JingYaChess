@@ -24,11 +24,11 @@ tar.exe -a -cf $engine -C $dir engine
 if($LASTEXITCODE){throw 'Engine zip failed'}
 tar.exe -a -cf $model -C $dir model
 if($LASTEXITCODE){throw 'Model zip failed'}
-tar.exe -a -cf $src src docs examples test openings model README.md 使用说明.md LICENSE prepare.ps1 pack-extras.ps1 build.mjs build-model.mjs main.cjs preload.cjs storage.cjs engine.cjs package.json package-lock.json .gitignore
+tar.exe -a -cf $src --exclude "docs/夜间交接.md" src docs examples test openings model README.md 使用说明.md LICENSE prepare.ps1 pack-extras.ps1 build.mjs build-model.mjs main.cjs preload.cjs storage.cjs engine.cjs package.json package-lock.json .gitignore
 if($LASTEXITCODE){throw 'Source zip failed'}
 $hashes=foreach($archive in @($full,$engine,$model,$src)){
  $items=tar.exe -tf $archive
- if($LASTEXITCODE -or !$items -or ($items -match '(^|/)(本地数据|棋谱库|\.build|node_modules|\.git|\.\.)(/|$)')){throw "Unexpected content $archive"}
+ if($LASTEXITCODE -or !$items -or ($items -match '(^|/)(本地数据|棋谱库|夜间交接\.md|\.build|node_modules|\.git|\.\.)(/|$)')){throw "Unexpected content $archive"}
  $digest=(Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
  "$digest  $(Split-Path -Leaf $archive)"
 }

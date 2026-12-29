@@ -1,0 +1,176 @@
+/* Interface palettes leave square colours, glyphs and drawing layers alone. */
+:root[data-appearance="navy"] {
+  --bg: #0e1b2e;
+  --surface: #172b46;
+  --text: #eef5fc;
+  --muted: #aabed8;
+  --mint: #8fdfec;
+  --tint: #274d64;
+  --hover: #2c4963;
+  --line: #304965;
+  --ui-chrome: #162941;
+  --ui-control: #2b4363;
+  --ui-layer: #1d3352;
+  --ui-soft: #12233a;
+  --ui-raised: #3c5c7d;
+  --ui-green: #225264;
+  --ui-accent: #91dcea;
+  --ui-border: #365472;
+  --ui-letter: var(--text);
+  --ui-label: var(--muted);
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) {
+  color-scheme: light;
+  --bg: #e8edf2;
+  --surface: #fff;
+  --text: #203642;
+  --muted: #4d6270;
+  --mint: #116147;
+  --tint: #d8f1e5;
+  --hover: #dfe8ed;
+  --line: #cbd6df;
+  --ui-chrome: #f7f9fb;
+  --ui-layer: #f4f7f9;
+  --ui-soft: #edf2f6;
+  --ui-control: #e6edf2;
+  --ui-raised: #d6e4eb;
+  --ui-green: var(--tint);
+  --ui-accent: var(--mint);
+  --ui-letter: var(--text);
+  --ui-label: var(--muted);
+  --ui-border: var(--line);
+  --ui-warningBg: #ffe3c6;
+  --ui-warningText: #883a06;
+  --ui-danger: #a4252e;
+}
+:root[data-appearance="warm"] {
+  --bg: #efe4d4;
+  --surface: #fffaf1;
+  --text: #49392b;
+  --muted: #705a46;
+  --mint: #78502b;
+  --tint: #f1dfbf;
+  --line: #deceb7;
+  --hover: #f1e4cf;
+  --ui-chrome: #f8efe1;
+  --ui-layer: #fcf3e5;
+  --ui-soft: #f6eddf;
+  --ui-control: #ede0cb;
+  --ui-raised: #e3cfaf;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) button.primary {
+  color: white;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) #dock button.on {
+  background: var(--mint);
+  color: white;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) #evaluation {
+  border-color: #6f7f86;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) #rvStats > div {
+  border-color: var(--line);
+}
+:root:is([data-appearance="light"], [data-appearance="warm"]) #themes button {
+  color: #fff;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"])
+  #scanGrid
+  button:hover {
+  color: #392919;
+}
+:root:is([data-appearance="light"], [data-appearance="warm"])
+  .player
+  .side.dark {
+  color: #eee;
+}
+#openingName {
+  min-width: 0;
+  flex-shrink: 2;
+}
+.player {
+  white-space: nowrap;
+}
+.player > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 34%;
+}
+.player .side,
+.player .pill,
+#flip {
+  flex: none;
+}
+@media (max-width: 1000px), (max-height: 660px) {
+  .player {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .player .pill {
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+  .player button {
+    padding: 0 4px;
+  }
+  #openingName {
+    max-width: 33%;
+  }
+  .fen .row {
+    gap: 5px;
+  }
+}
+@media (max-height: 700px) {
+  #editor {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  #editor .row button,
+  #editor .row select,
+  #editor .row input[type="number"] {
+    height: 27px;
+    padding: 2px 5px;
+  }
+  #editor .row:last-child {
+    position: sticky;
+    bottom: -6px;
+    background: var(--surface);
+    padding: 4px 0;
+    z-index: 2;
+  }
+  #editor .grow {
+    display: none;
+  }
+  #editor #palette {
+    gap: 2px;
+  }
+  #editor #palette button {
+    height: 34px;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+  #editor #palette button svg {
+    height: 32px;
+    width: 32px;
+  }
+  #editor p {
+    line-height: 1.3;
+    font-size: 12px;
+  }
+}
+@media (max-height: 600px) {
+  aside:has(#editor:not([hidden])) .fen {
+    gap: 3px;
+    padding: 4px 10px;
+  }
+  aside:has(#editor:not([hidden])) #fen {
+    padding: 4px 6px;
+  }
+}
+#reviewSetup small,
+#rvHint,
+#rvStats small,
+.rvRow small {
+  white-space: normal;
+  line-height: 1.55;
+}

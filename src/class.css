@@ -89,8 +89,8 @@ body[data-dock="top"] {
   position: fixed;
   z-index: 18;
   border-radius: 14px;
-  background: #22272c;
-  border: 1px solid #3a4249;
+  background: var(--ui-layer, #22272c);
+  border: 1px solid var(--ui-border, #3a4249);
   box-shadow: 0 6px 22px #0003;
   touch-action: manipulation;
 }
@@ -114,7 +114,7 @@ body[data-dock="top"] {
   position: relative;
 }
 #dock button:not(.on) {
-  color: #ced5dc;
+  color: var(--ui-letter, #ced5dc);
 }
 #dock button svg {
   width: calc(var(--button) * 0.51);
@@ -126,7 +126,7 @@ body[data-dock="top"] {
   color: #16382c;
 }
 #dock #handle {
-  color: #838f98;
+  color: var(--ui-label, #838f98);
   cursor: grab;
   touch-action: none;
 }
@@ -154,7 +154,7 @@ body[data-dock="top"] {
   bottom: 8%;
 }
 #dock #clearAll:hover {
-  color: #ff9e93;
+  color: var(--ui-danger, #ff9e93);
 }
 #dock #t-paper.paperActive {
   outline: 1px solid var(--mint);
@@ -166,8 +166,8 @@ body[data-dock="top"] {
   min-width: 206px;
   max-height: calc(100vh - 74px);
   overflow: auto;
-  background: #272d32;
-  border-color: #444e54;
+  background: var(--ui-layer, #272d32);
+  border-color: var(--ui-border, #444e54);
 }
 #popup > button {
   width: 100%;
@@ -265,11 +265,11 @@ header button > svg {
   margin: 5px 0 10px;
 }
 #teach {
-  color: #a3ebc1;
-  background: #2a4137;
+  color: var(--ui-accent, #a3ebc1);
+  background: var(--ui-green, #2a4137);
 }
 #teach:hover {
-  background: #335542;
+  background: var(--ui-green, #335542);
 }
 #lessonTools.flagged,
 #bookmarks.flagged {
@@ -307,7 +307,7 @@ aside {
 }
 #widthGrip:before {
   content: "";
-  background: #48535b;
+  background: var(--ui-control, #48535b);
   width: 4px;
   height: 48px;
   border-radius: 4px;
@@ -369,7 +369,7 @@ aside {
   width: max(18px, calc(0.45 * var(--button)));
 }
 #classBar #exitClass {
-  color: #b6c0c8;
+  color: var(--ui-label, #b6c0c8);
 }
 #classState {
   margin: 0 6px;

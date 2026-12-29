@@ -92,7 +92,7 @@ export function library(api) {
     );
   }
   const store = safe(async () => {
-    const b = api.snapshot(),
+    let b = api.snapshot(),
       old = db.items.find((a) => a.id === b.id && !a.deleted);
     const title =
       old?.title ||
@@ -104,6 +104,8 @@ export function library(api) {
       "我的教案";
     const opts = await details(title, old);
     if (!opts) return;
+    b = api.snapshot();
+    const revision = api.revision();
     let a = old;
     if (a) {
       a.versions.unshift({ time: a.time, book: a.book });
@@ -112,7 +114,8 @@ export function library(api) {
       b.title = opts.title;
     } else a = add(b, opts.title, opts.folder, opts.tags);
     await save();
-    api.saved(a.id, a.title);
+    if (!api.saved(a.id, a.title, revision))
+      return toast("已保存教案快照，新增分析结果仍需保存");
     toast("已保存 " + a.title + " · " + b.chapters.length + " 章");
   });
   const close = () => $("modal").close();

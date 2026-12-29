@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Study } from "../src/game.mjs";
 import { scope } from "../src/review-core.mjs";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-0.5.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-0.6.0/静雅棋境.exe",
 );
 const dir = (process.env.JY_TEST_DIR = fs.mkdtempSync(
   path.resolve(".build/review-"),
@@ -54,11 +54,39 @@ try {
   await click("#reviewTab");
   if (await p.isVisible("#reviewReport")) await click("#actions .primary");
   await p.selectOption("#rvLine", { index: 1 });
+  await app.evaluate(({ dialog }) => {
+    const normal = dialog.showSaveDialog;
+    dialog.showSaveDialog = (...args) =>
+      new Promise((resolve) => {
+        dialog.showSaveDialog = normal;
+        globalThis.releaseSave = () => resolve(normal(...args));
+      });
+  });
   await start();
+  await click("#save");
+  for (
+    let i = 0;
+    i < 30 && !(await app.evaluate(() => !!globalThis.releaseSave));
+    i++
+  )
+    await p.waitForTimeout(25);
+  assert.ok(await app.evaluate(() => !!globalThis.releaseSave));
   await p.waitForSelector("#reviewProgress", {
     state: "hidden",
     timeout: 26000,
   });
+  await app.evaluate(() => globalThis.releaseSave());
+  await p.waitForFunction(() =>
+    document.querySelector("#toast").textContent.includes("快照"),
+  );
+  assert.ok(
+    await p.evaluate(
+      () =>
+        document.querySelector("#name").textContent.includes("*") ||
+        document.querySelector(".activeFile").textContent.includes("•"),
+    ),
+  );
+  console.log("整盘分析期间保存快照后新增结果仍为待保存状态");
   await click("#reviewTab");
   await wait("#reviewReport");
   assert.equal(await p.locator(".rvRow").count(), 8);

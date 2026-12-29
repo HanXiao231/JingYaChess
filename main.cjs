@@ -59,6 +59,21 @@ app.whenReady().then(() => {
     });
     if (i === 1) e.preventDefault();
   });
+  ipcMain.handle("appearance", (_, mode) => {
+    const colors = new Map([
+      ["dark", ["#1d2025", "#cad0d5"]],
+      ["light", ["#f7f9fb", "#263b49"]],
+      ["navy", ["#162941", "#deebfd"]],
+      ["warm", ["#f8efe1", "#47372b"]],
+    ]);
+    const pair = colors.get(mode);
+    if (pair && !win.isDestroyed())
+      win.setTitleBarOverlay({
+        height: 52,
+        color: pair[0],
+        symbolColor: pair[1],
+      });
+  });
   ipcMain.handle("fullscreen", (_, value) => {
     win.setFullScreen(!!value);
   });
@@ -164,7 +179,22 @@ app.whenReady().then(() => {
       throw Error("课堂另存请使用新文件名，避免覆盖原谱");
     if (Buffer.byteLength(text) > 100 * 1024 * 1024)
       throw Error("文件超过 100 MB，请减少手写内容后再保存");
-    fs.writeFileSync(r.filePath, text, "utf8");
+    const temp =
+      r.filePath + "." + require("node:crypto").randomUUID() + ".tmp";
+    try {
+      fs.writeFileSync(temp, text, {
+        encoding: "utf8",
+        flag: "wx",
+        flush: true,
+      });
+      fs.renameSync(temp, r.filePath);
+    } catch (e) {
+      if (e.code !== "EEXIST")
+        try {
+          fs.unlinkSync(temp);
+        } catch {}
+      throw e;
+    }
     if (!copyOnly && ext === "pgn") sourceFile = target;
     return true;
   });

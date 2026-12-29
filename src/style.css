@@ -9,7 +9,7 @@
   --light: #f1d6ac;
   --dark: #b88460;
   --text: #f0f2f4;
-  --muted: #a2abb4;
+  --muted: var(--ui-label, #a2abb4);
   --mint: #8fe0b0;
   --tint: #30483e;
   --hover: #32393e;
@@ -61,7 +61,7 @@ button {
 }
 button:hover:not(:disabled) {
   background: var(--hover);
-  color: white;
+  color: var(--text);
 }
 button:disabled {
   cursor: default;
@@ -90,15 +90,15 @@ header {
   height: var(--head);
   display: flex;
   align-items: center;
-  background: #1d2025;
-  border-bottom: 1px solid #2e3338;
+  background: var(--ui-chrome, #1d2025);
+  border-bottom: 1px solid var(--ui-border, #2e3338);
   padding: 0 138px 0 21px;
   -webkit-app-region: drag;
   gap: 4px;
 }
 header button {
   -webkit-app-region: no-drag;
-  color: #d6dbe0;
+  color: var(--ui-letter, #d6dbe0);
 }
 header i {
   width: 1px;
@@ -117,7 +117,7 @@ header strong {
 }
 .brand {
   font: 600 14px "Segoe UI";
-  color: #a2abb4;
+  color: var(--ui-label, #a2abb4);
   letter-spacing: 0.2px;
 }
 .grow {
@@ -170,13 +170,13 @@ main {
   font-weight: 500;
 }
 .warn {
-  color: #ffca8e;
-  background: #50392d;
+  color: var(--ui-warningText, #ffca8e);
+  background: var(--ui-warningBg, #50392d);
 }
 .player button {
   font-weight: 400;
   font-size: 13px;
-  color: #c1c9d0;
+  color: var(--ui-letter, #c1c9d0);
   height: 30px;
   padding: 0 7px;
 }
@@ -352,7 +352,7 @@ small {
   text-align: center;
 }
 .cols {
-  background: #191d21;
+  background: var(--ui-soft, #191d21);
   color: var(--muted);
   font-size: 13px;
   height: 33px;
@@ -368,7 +368,7 @@ em {
   background: #e3e6e6;
 }
 em.black {
-  background: #0f1115;
+  background: var(--ui-soft, #0f1115);
   border: 1px solid #808891;
 }
 #moves,
@@ -383,7 +383,7 @@ em.black {
   margin: 4px 0;
 }
 .line > span {
-  color: #879098;
+  color: var(--ui-label, #879098);
   font-size: 13px;
 }
 .line button,
@@ -404,7 +404,7 @@ em.black {
   font-size: 14px;
   padding: 0 6px;
   margin: 0;
-  color: #cad2d9;
+  color: var(--ui-letter, #cad2d9);
 }
 .branch button small {
   margin-right: 5px;
@@ -419,7 +419,7 @@ button.on:hover:not(:disabled) {
   padding: 10px 16px;
   max-height: 18%;
   border-top: 1px solid var(--line);
-  color: #d6dedb;
+  color: var(--ui-letter, #d6dedb);
   overflow-wrap: anywhere;
 }
 nav {
@@ -430,7 +430,7 @@ nav {
 nav button,
 .row button {
   flex: 1;
-  background: #30363b;
+  background: var(--ui-control, #30363b);
 }
 nav svg {
   width: 22px !important;
@@ -438,7 +438,7 @@ nav svg {
 }
 nav button:hover:not(:disabled),
 .row button:hover:not(:disabled) {
-  background: #40474e;
+  background: var(--ui-raised, #40474e);
 }
 .empty {
   height: 100%;
@@ -455,7 +455,7 @@ nav button:hover:not(:disabled),
   margin-bottom: 4px;
 }
 .empty strong {
-  color: #d9dfe3;
+  color: var(--ui-letter, #d9dfe3);
   font-size: 16px;
   font-weight: 500;
 }
@@ -489,7 +489,7 @@ nav button:hover:not(:disabled),
 input,
 textarea,
 select {
-  background: #171b1f;
+  background: var(--ui-soft, #171b1f);
   border-radius: 6px;
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -497,7 +497,7 @@ select {
 }
 #fen {
   font: 14px Consolas;
-  color: #b5c0c9;
+  color: var(--ui-label, #b5c0c9);
   text-overflow: ellipsis;
 }
 #editor {
@@ -539,7 +539,7 @@ select {
   font-size: 13px;
 }
 #editor p.bad {
-  color: #ffc68a;
+  color: var(--ui-warningText, #ffc68a);
 }
 input[type="checkbox"] {
   accent-color: var(--mint);
@@ -549,7 +549,7 @@ input[type="checkbox"] {
 }
 dialog {
   width: min(440px, 90vw);
-  border: 1px solid #40474d;
+  border: 1px solid var(--ui-border, #40474d);
   border-radius: 15px;
   background: var(--surface);
   color: inherit;
@@ -564,7 +564,7 @@ dialog::backdrop {
 }
 #content {
   margin: 16px 0 0;
-  color: #d1d8dc;
+  color: var(--ui-letter, #d1d8dc);
   max-height: 65vh;
   overflow-wrap: anywhere;
 }
