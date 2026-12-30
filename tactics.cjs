@@ -106,6 +106,62 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
+    related(keys, partial, material) {
+      const exact = db.prepare(
+        "SELECT id,fen,answer FROM catalog WHERE substr(fen,1,length(?)+1)=?||' ' ORDER BY id DESC LIMIT 12",
+      );
+      const found = keys.map((k) => exact.all(k, k));
+      const ids = new Set(found.flat().map((x) => x.id));
+      const similar = [];
+      if (partial.length || material) {
+        for (const r of db
+          .prepare("SELECT id,fen,answer FROM catalog ORDER BY id DESC")
+          .iterate()) {
+          if (ids.has(r.id)) continue;
+          const layout = r.fen.split(" ")[0];
+          if (
+            material &&
+            layout
+              .replace(/[^a-z]/gi, "")
+              .split("")
+              .sort()
+              .join("") !== material
+          )
+            continue;
+          if (partial.length) {
+            const cells = layout
+              .replaceAll("/", "")
+              .replace(/\d/g, (n) => ".".repeat(+n));
+            if (partial.some(([i, c]) => cells[i] !== c)) continue;
+          }
+          similar.push(r);
+          if (similar.length === 12) break;
+        }
+      }
+      return { found, similar };
+    },
+    approve(input, core) {
+      const item = core.makeRecord(input);
+      if (item.id != null || !item.answer)
+        throw Error("需要新题和答案 / New puzzle and answer required");
+      const k = item.fen.split(" ").slice(0, 4).join(" ");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const prior = db
+          .prepare(
+            "SELECT id FROM personal WHERE substr(json_extract(body,'$.fen'),1,length(?)+1)=?||' ' AND json_extract(body,'$.answer')=?",
+          )
+          .get(k, k, item.answer);
+        const id =
+          prior?.id ??
+          this.save({ ...item, reviewedAt: new Date().toISOString() });
+        db.exec("COMMIT");
+        return { id, duplicate: !!prior };
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
     history(id) {
       return db
         .prepare(
@@ -690,6 +746,10 @@ function register(ipc, app, data) {
       throw Error("Missing user catalog");
     catalog ??= openCatalog(dir, file);
     if (q.op === "importSet" || q.op === "exportSet") return share(q);
+    if (q.op === "related")
+      return catalog.related(q.keys, q.partial || [], q.material);
+    if (q.op === "approve")
+      return catalog.approve(q.item, require("./puzzle-core.cjs"));
     if (q.op === "scanBatch")
       return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"));
     if (q.op === "undoScan") return catalog.undoScan();

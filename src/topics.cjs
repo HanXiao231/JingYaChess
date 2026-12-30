@@ -36,6 +36,14 @@ const tags = {
   smotheredMate: ["闷杀", "Smothered mate"],
   trappedPiece: ["困子", "Trapped piece"],
   zugzwang: ["等着", "Zugzwang"],
+  error: ["实战失误", "Game mistake"],
+  escape: ["应将逃离","King escape"],
+  queenEnd: ["后王残局","Queen ending"],
+  rookEnd: ["车王残局","Rook ending"],
+  capture: ["吃子","Capture"],
+  combination: ["组合","Combination"],
+  sacrificeCandidate:["弃子候选","Possible sacrifice"],
+  onlyDefenseCandidate:["唯一防守候选","Possible only defense"],
   quietMove: ["安静着", "Quiet move"],
 };
 const keys = Object.keys(tags);

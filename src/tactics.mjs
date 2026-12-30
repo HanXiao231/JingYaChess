@@ -1,3 +1,4 @@
+import { forge } from "./forge.mjs";
 import { practice } from "./practice.mjs";
 import { lecture } from "./lecture.mjs";
 import { materialDesk } from "./material-ui.mjs";
@@ -377,6 +378,7 @@ export function mountTactics(pause, resume, gameFen) {
         ? '<div class="folders"><small>' +
           t("本地题库", "LOCAL LIBRARY") +
           "</small>" +
+          button("forge", t("生成与审核", "Puzzle workshop")) +
           button("materials", t("教材批量录题", "Scan worksheets")) +
           button("create", t("＋ 新建习题", "+ New puzzle")) +
           button(
@@ -675,6 +677,8 @@ export function mountTactics(pause, resume, gameFen) {
     }
     const a = b.dataset.act;
     switch (a) {
+      case "forge":
+        return forge(current(),gameFen,basket(ws).ids,id=>{q={category:"mine",number:String(id),side:"",page:0};sel=id;fetchRows()});
       case "materials":
         return materialDesk(() => {
           q = { category: "mine", page: 0, side: "", number: "" };
