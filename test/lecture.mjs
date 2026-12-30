@@ -134,6 +134,11 @@ try {
   await p.waitForSelector("#sheet090 .jyPaper");
   await p.click("[data-sheet=exit]");
   await act("close");
+  await act("stay");
+  assert.ok(await p.isVisible("#lecture"));
+  await act("close");
+  await act("leave");
+  await p.waitForSelector("#lecture", { state: "detached" });
   await p.click("[data-act=sheet]");
   await p.click("[data-sheet=lecture]");
   await p.waitForSelector("#lecture .frame7");

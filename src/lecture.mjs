@@ -41,7 +41,13 @@ const samePiece = (x, y) => x?.color === y?.color && x?.role === y?.role;
 const store = "jyLecture092";
 const info = (r) => JSON.parse(r.body || r.meta || "{}");
 const rank = (r) => +JSON.parse(r.meta || "{}").rating || 0;
-export function lecture(initial, selected, basket = [], query = null) {
+export function lecture(
+  initial,
+  selected,
+  basket = [],
+  query = null,
+  initialMode,
+) {
   if (!initial?.length) return alert(t("请先选题", "Choose puzzles first"));
   const d = document.createElement("dialog");
   d.id = "lecture";
@@ -77,12 +83,13 @@ export function lecture(initial, selected, basket = [], query = null) {
     promotion = "q",
     setup = "-",
     teacher = false;
+  let lessonMode = initialMode || cfg.mode;
   const settings = { color: "#cc263e", opacity: 0.9, text: "1" };
   const saved = new Map(),
     later = new Set(),
     seen = new Set();
   const board = () => boards[active];
-  const newBoard = (r, j) => start(r, cfg.mode, cfg.orientation, j);
+  const newBoard = (r, j) => start(r, lessonMode, cfg.orientation, j);
   const modes = () => [
     ["quiz", "课堂答题", "Solve"],
     ["talk", "答案讲解", "Explain"],
@@ -131,20 +138,49 @@ export function lecture(initial, selected, basket = [], query = null) {
     tool = "move";
     redraw();
   }
-  function close() {
-    if (
-      (saved.size ||
-        boards.some((b) => b.ink.length || b.at || b.mode === "setup")) &&
-      !confirm(
-        t(
-          "退出并清除本课临时推演和标记？原题不变。",
-          "Discard this temporary lesson and its marks? Originals are unchanged.",
-        ),
-      )
-    )
-      return;
+  function leave() {
     if (full) desk.fullscreen(false);
     d.close();
+  }
+  function close() {
+    if (
+      !saved.size &&
+      ![...boards, ...(returnTo?.boards || []), ...(solo?.boards || [])].some(
+        (b) => b.ink.length || b.at || b.mode === "setup",
+      )
+    )
+      return leave();
+    if (find("#exitLesson")) return;
+    const prompt = document.createElement("dialog");
+    prompt.id = "exitLesson";
+    prompt.className = "studio";
+    prompt.innerHTML =
+      "<h2>" +
+      t("退出课堂？", "Leave classroom?") +
+      "</h2><p>" +
+      t(
+        "本课的临时走法和笔迹将清除。题库和已保存的讲解图不受影响。",
+        "Temporary moves and ink will be cleared. Saved diagrams and puzzles are unchanged.",
+      ) +
+      '</p><div class="row7">' +
+      btn("stay", t("继续上课", "Stay")) +
+      btn("leave", t("确认退出", "Leave classroom"), "primary") +
+      "</div>";
+    prompt.onclick = (e) => {
+      e.stopPropagation();
+      const a = e.target.closest("button")?.dataset.do;
+      if (!a) return;
+      prompt.close();
+      if (a === "leave") leave();
+    };
+    prompt.onkeydown = (e) => e.stopPropagation();
+    prompt.oncancel = (e) => e.stopPropagation();
+    prompt.onclose = (e) => {
+      e.stopPropagation();
+      prompt.remove();
+    };
+    d.append(prompt);
+    prompt.showModal();
   }
   d.onclose = () => d.remove();
   d.oncancel = (e) => {
@@ -218,8 +254,8 @@ export function lecture(initial, selected, basket = [], query = null) {
     const grid = layout === "grid",
       compare = layout === "compare";
     d.style.setProperty("--rail", fold ? "0px" : cfg.width + "px");
-    d.innerHTML = `<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
- ${layout !== "single" || solo ? btn("back", t("返回", "Back")) : ""}
+    d.innerHTML = `<div class="header7">${btn("close", t("← 退出课堂", "← Exit class"), "exit7")}<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
+ ${layout !== "single" || solo ? btn("back", solo ? t("返回多盘", "Back to grid") : returnTo?.layout === "grid" ? t("返回多盘", "Back to grid") : t("返回单盘", "Back to board")) : ""}
  ${!solo && !compare ? btn("compare", t("对照", "Compare")) : ""}
  ${
    !solo && !compare
@@ -236,7 +272,7 @@ export function lecture(initial, selected, basket = [], query = null) {
  }
  ${compare ? btn("swap", t("交换", "Swap")) + btn("sync", t("同步步进", "Link steps"), sync ? "chosen" : "") + btn("diff", t("差异", "Differences"), diff ? "chosen" : "") : ""}
  ${grid ? btn("all", t("全揭", "Reveal all")) : ""}
- ${btn("safe", t("防泄题", "Conceal"))}<span></span>${btn("paper", t("课堂组卷", "Worksheet"), "primary")}${btn("fold", fold ? "◀" : "▶")}${btn("close", "×")}</div>
+ ${btn("safe", t("防泄题", "Conceal"))}<span></span>${btn("paper", t("课堂组卷", "Worksheet"), "primary")}${btn("fold", fold ? "◀" : "▶")}</div></div>
  <div class="workspace7"><div class="stage7" style="--cols:${grid ? Math.ceil(Math.sqrt(count)) : boards.length};--rows:${grid ? Math.ceil(count / Math.ceil(Math.sqrt(count))) : 1}"></div><div class="resize7"></div><div class="rail7" ${fold ? "hidden" : ""}></div></div>
  <div class="dock7">${[
    ["move", "走棋", "Move"],
@@ -264,6 +300,8 @@ export function lecture(initial, selected, basket = [], query = null) {
  ${["#cc263e", "#147953", "#175cc7", "#efa509"].map((c) => `<button data-do="color:${c}" style="background:${c};outline:${settings.color === c ? "2px solid var(--text)" : "none"}" aria-label="${c}"></button>`).join("")}
  <input type="color" data-opt="color" value="${settings.color}"><input type="range" data-opt="opacity" min=".2" max="1" step=".1" value="${settings.opacity}">
  ${btn("undo", "↶") + btn("redo", "↷") + btn("clear", t("清标", "Clear")) + btn("white", t("白板", "Whiteboard"), board().white ? "chosen" : "") + btn("save", t("存讲解图", "Save SVG"))}</div>`;
+    d.tabIndex = -1;
+    d.focus({ preventScroll: true });
     const stage = find(".stage7");
     boards.forEach((b, j) => {
       const el = document.createElement("div");
@@ -501,6 +539,7 @@ export function lecture(initial, selected, basket = [], query = null) {
         break;
       case "default":
         cfg.mode = v;
+        lessonMode = v;
         persist();
         return;
       case "opacity":
@@ -786,6 +825,11 @@ export function lecture(initial, selected, basket = [], query = null) {
   };
   d.onkeydown = (e) => {
     e.stopPropagation();
+    if (e.key === "Escape" && !e.target.matches("select")) {
+      e.preventDefault();
+      if (!e.repeat) back();
+      return;
+    }
     if (e.target.matches("input,select,textarea") || e.altKey) return;
     const key = e.key.toLowerCase();
     const cmd = e.ctrlKey

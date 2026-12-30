@@ -1,3 +1,4 @@
+import { practice } from "./practice.mjs";
 import { lecture } from "./lecture.mjs";
 import { materialDesk } from "./material-ui.mjs";
 import { basketDrag } from "./gestures.mjs";
@@ -389,6 +390,7 @@ export function mountTactics(pause, resume, gameFen) {
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
           button("lecture", t("战术课堂", "Classroom")) +
+          button("practice",t("战术训练","Training")) +
           button("sheet", t("组卷与打印", "Worksheets")) +
           button("share", t("导入与分享", "Import / share")) +
           folder("basket") +
@@ -686,6 +688,8 @@ export function mountTactics(pause, resume, gameFen) {
           cfg.right = true;
           fetchRows();
         });
+      case "practice":
+        return practice(data.rows,sel,ws,q,()=>fetchRows());
       case "lecture":
         return lecture(data.rows, sel, basket(ws).ids, {...q,ids:basket(ws).ids});
       case "sheet":
