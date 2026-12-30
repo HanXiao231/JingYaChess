@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { zipSync } from "fflate";
 import { hash } from "../care.cjs";
 const dir = fs.mkdtempSync(path.resolve(".build/restart-"));
-const executablePath = path.resolve("release/静雅棋境-1.0.1/静雅棋境.exe"),
+const executablePath = path.resolve("release/静雅棋境-1.1.0/静雅棋境.exe"),
   env = { ...process.env, JY_TEST_DIR: dir };
 const start = async () => {
   const app = await _electron.launch({ executablePath, env });

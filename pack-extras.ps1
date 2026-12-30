@@ -24,7 +24,7 @@ tar.exe -a -cf $engine -C $dir engine
 if($LASTEXITCODE){throw 'Engine zip failed'}
 tar.exe -a -cf $model -C $dir model
 if($LASTEXITCODE){throw 'Model zip failed'}
-tar.exe -a -cf $src --exclude "docs/夜间交接.md" src docs examples test openings model README.md 使用说明.md LICENSE prepare.ps1 pack-extras.ps1 build.mjs build-model.mjs main.cjs preload.cjs storage.cjs tactics.cjs engine.cjs package.json package-lock.json .gitignore
+tar.exe -a -cf $src --exclude "docs/夜间交接.md" src docs examples test openings model README.md 使用说明.md LICENSE prepare.ps1 pack-extras.ps1 make-bank.mjs build.mjs build-model.mjs main.cjs preload.cjs storage.cjs bank.cjs bank-db.cjs bank-ipc.cjs care.cjs print.cjs tactics.cjs engine.cjs package.json package-lock.json .gitignore
 if($LASTEXITCODE){throw 'Source zip failed'}
 $hashes=foreach($archive in @($full,$engine,$model,$src)){
  $items=tar.exe -tf $archive

@@ -35,6 +35,12 @@ function openCatalog(dir, file, readOnly = false, core) {
   if (!fs.existsSync(file)) throw Error("Missing catalog");
   const db = new DatabaseSync(path.join(dir, "personal.sqlite"), { readOnly });
   try {
+    db.function(
+      "child_filter",
+      { deterministic: true },
+      (fen, answer, meta, key) =>
+        Number(require("./src/plan.cjs").child(fen, answer, meta, key)),
+    );
     let activeKey, activeSet;
     const topicCache = new Map();
     db.function(
@@ -511,11 +517,35 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         );
       if (filter.star) add("s.id IS NOT NULL");
       if (filter.status) add("coalesce(f.status,'active')=?", filter.status);
-      if (filter.group)
+      if (filter.child)
+        add("child_filter(p.fen,p.answer,p.meta,?)", filter.child);
+      if (filter.directory) {
+        const folders =
+          JSON.parse(
+            db.prepare("SELECT body FROM workspace WHERE name='teacher'").get()
+              ?.body || "null",
+          )?.directories || [];
+        const ids = folders
+          .filter(
+            (x) =>
+              x.path === filter.directory ||
+              x.path.startsWith(filter.directory + "/"),
+          )
+          .flatMap((x) => x.ids);
+        add("p.id IN(SELECT value FROM json_each(?))", JSON.stringify(ids));
+      }
+      if (filter.group || filter.days) {
+        const days = Math.max(0, Math.min(36500, Number(filter.days) || 0));
         add(
-          "NOT EXISTS(SELECT 1 FROM usage u WHERE u.id=p.id AND u.groupName=?)",
-          filter.group,
+          "NOT EXISTS(SELECT 1 FROM usage u WHERE u.id=p.id" +
+            (filter.group ? " AND u.groupName=?" : "") +
+            (days ? " AND u.used>=?" : "") +
+            ")",
         );
+        if (filter.group) args.push(filter.group);
+        if (days)
+          args.push(new Date(Date.now() - days * 86400000).toISOString());
+      }
       if (q.draw)
         add(
           "coalesce(f.status,'active') NOT IN ('disabled','disputed') AND p.id NOT IN (SELECT value FROM json_each(?))",
@@ -535,6 +565,36 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         source +
         " p LEFT JOIN stars s ON s.id=p.id LEFT JOIN flags f ON f.id=p.id" +
         (clauses.length ? " WHERE " + clauses.join(" AND ") : "");
+      if (q.draw && q.plan) {
+        const columns = "SELECT p.id,p.fen,p.side,p.answer,p.meta";
+        const locks = q.plan.locks || [];
+        const fixed = db
+          .prepare(
+            columns +
+              " FROM catalog p LEFT JOIN flags f ON f.id=p.id WHERE coalesce(f.status,'active') NOT IN ('disabled','disputed') AND p.id IN(SELECT value FROM json_each(?))",
+          )
+          .all(JSON.stringify(locks));
+        if (fixed.length !== locks.length)
+          return { key: "locks", missing: locks.length - fixed.length };
+        fixed.sort((a, b) => locks.indexOf(a.id) - locks.indexOf(b.id));
+        const pool = db
+          .prepare(columns + from + " ORDER BY random()")
+          .iterate(...args);
+        const blocked = db
+          .prepare(
+            "SELECT fen FROM catalog WHERE id IN(SELECT value FROM json_each(?))",
+          )
+          .all(
+            JSON.stringify(
+              (q.exclude || []).filter((id) => !locks.includes(id)),
+            ),
+          )
+          .map((r) => r.fen.split(" ").slice(0, 4).join(" "));
+        return require("./src/plan.cjs").plan(pool, fixed, {
+          ...q.plan,
+          blocked,
+        });
+      }
       if (q.draw)
         return db
           .prepare("SELECT p.id" + from + " ORDER BY random() LIMIT ?")
@@ -1021,7 +1081,7 @@ function register(ipc, app, data, interrupted) {
       busy = false;
     }
   });
-  ipc.handle("tactics", (_, q) => {
+  ipc.handle("tactics", async (_, q) => {
     if (
       fs.existsSync(pointer) &&
       !fs.existsSync(path.join(dir, "personal.sqlite"))
@@ -1053,6 +1113,17 @@ function register(ipc, app, data, interrupted) {
       ].includes(q.op) ||
       (q.op === "workspace" && q.body !== undefined);
     try {
+      if (q.op === "savePlan") {
+        const { filePath, canceled } = await dialog.showSaveDialog({
+          defaultPath: "JingYaChess-filter.json",
+          filters: [{ name: "Filter", extensions: ["json"] }],
+        });
+        if (!canceled && filePath) {
+          fs.writeFileSync(filePath, JSON.stringify(q.data, null, 2));
+          return true;
+        }
+        return false;
+      }
       if (q.op === "importSet" || q.op === "exportSet") return share(q);
       if (q.op === "related")
         return catalog.related(q.keys, q.partial || [], q.material);

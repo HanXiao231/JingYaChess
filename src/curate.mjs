@@ -67,6 +67,42 @@ export function tools(ws, query, selected, tab, refresh) {
   ];
   const buttons = (list) =>
     list.map(([k, z, e]) => button(k, t(z, e))).join("");
+
+  ws.directories ??= [];
+  let banks = query.banks || [],
+    side = query.side || "";
+  let plan = ws.lastPlan || {},
+    presetName = "";
+  const bands = [
+    ["easy", "基础", "Easy"],
+    ["medium", "进阶", "Intermediate"],
+    ["hard", "挑战", "Advanced"],
+  ];
+  const children = [
+    ["", "不限", "All"],
+    ["few", "少子 ≤6", "Up to 6 pieces"],
+    ["rook", "王车对王", "King and rook"],
+    ["queen", "王后对王", "King and queen"],
+    ["knight", "马双击", "Knight fork"],
+    ["single", "单着无需回应", "One ply"],
+    ["simple", "排除特殊规则", "No special moves"],
+    ["clean", "仅一个非王棋子", "One non-king piece"],
+    ...bands,
+  ];
+  const quotaKeys = [...groups[2], ...groups[3]];
+  function options() {
+    const counts = (keys) =>
+      Object.fromEntries(
+        keys.filter((k) => val("n_" + k)).map((k) => [k, +val("n_" + k)]),
+      );
+    return {
+      total: +val("drawCount"),
+      white: val("white") === "" ? null : +val("white"),
+      quotas: counts(quotaKeys),
+      levels: counts(bands.map((x) => x[0])),
+      sort: find("#sort110").checked,
+    };
+  }
   function paint() {
     const b = basket(ws);
     d.innerHTML =
@@ -158,6 +194,35 @@ export function tools(ws, query, selected, tab, refresh) {
           .map(([k, z, e]) => input(k, z, e, filter[k], "number"))
           .join("") +
         input("group", "排除该班已用题", "Exclude class", filter.group) +
+        input(
+          "days",
+          "近几天（空为全部日期）",
+          "Past days (blank = all dates)",
+          filter.days,
+          "number",
+        ) +
+        "<label>" +
+        t("儿童预设 / 难度", "Children / level") +
+        select(
+          "child",
+          children.map(([k, z, e]) => [k, t(z, e)]),
+          filter.child,
+        ) +
+        "</label>" +
+        "<label>" +
+        t("个人目录（含下级）", "Folder incl. children") +
+        select(
+          "directory",
+          [
+            ["", t("不限", "All")],
+            ...ws.directories.map((x) => [
+              x.path,
+              x.path + " · " + x.ids.length,
+            ]),
+          ],
+          filter.directory,
+        ) +
+        "</label>" +
         "</div>" +
         '<label><input id="kids" type="checkbox" ' +
         (filter.kids ? "checked" : "") +
@@ -176,11 +241,19 @@ export function tools(ws, query, selected, tab, refresh) {
         t("筛选方案名", "Filter name") +
         '">' +
         button("preset", t("保存方案", "Save filters")) +
+        "<label>" +
+        t("导入方案", "Import preset") +
+        '<input type="file" accept=".json" id="import110"></label>' +
         "</div>" +
         ws.presets
           .map(
             (p, j) =>
-              button("load:" + j, esc(p.name)) + button("forget:" + j, "×"),
+              '<div class="bar081">' +
+              button("load:" + j, esc(p.name)) +
+              button("copyPlan:" + j, t("复制", "Copy")) +
+              button("sharePlan:" + j, t("导出", "Export")) +
+              button("forget:" + j, "×") +
+              "</div>",
           )
           .join("") +
         "<hr><strong>" +
@@ -190,20 +263,66 @@ export function tools(ws, query, selected, tab, refresh) {
           "drawCount",
           "总数（含锁定题）",
           "Total incl. locks",
-          10,
+          plan.total ?? 10,
           "number",
         ) +
         input(
           "white",
           "白先数量（可空）",
           "White to move (optional)",
-          "",
+          plan.white ?? "",
           "number",
         ) +
         "</div>" +
+        "<details><summary>" +
+        t("主题配额与难度分段", "Theme and level quotas") +
+        "</summary><p>" +
+        t(
+          "每组余量随机补齐，每题只占一个主题。难度按自定 1–3 / 4–7 / 8–10，未设按 1 / 2–3 / 4+ 半步。",
+          "Unassigned slots are free. One motif per puzzle. Levels 1–3 / 4–7 / 8–10, otherwise 1 / 2–3 / 4+ plies.",
+        ) +
+        '</p><div class="pair081">' +
+        bands
+          .map(([k, z, e]) => input("n_" + k, z, e, plan.levels?.[k], "number"))
+          .join("") +
+        quotaKeys
+          .map((k) => input("n_" + k, ...tags[k], plan.quotas?.[k], "number"))
+          .join("") +
+        '</div></details><label><input type="checkbox" id="sort110" ' +
+        (plan.sort ? "checked" : "") +
+        ">" +
+        t("由易到难", "Easy first") +
+        "</label>" +
         button("draw", t("重抽未锁定题", "Replace unlocked items"));
     } else if (tab === "sets") {
       target.innerHTML =
+        "<details><summary>" +
+        t("个人目录 · 批量整理本篮", "Personal folders · organize basket") +
+        "</summary>" +
+        select(
+          "from110",
+          [
+            ["", t("选择原目录", "Source folder")],
+            ...ws.directories.map((f) => [
+              f.path,
+              f.path + " · " + f.ids.length,
+            ]),
+          ],
+          "",
+        ) +
+        input(
+          "path110",
+          "目标路径，如 启蒙/第1课",
+          "Target, e.g. Beginner/Lesson 1",
+        ) +
+        buttons([
+          ["mkdir", "建目录", "Create"],
+          ["fileCopy", "复制本篮", "Copy basket"],
+          ["fileMove", "移动本篮", "Move basket"],
+          ["unfile", "从原目录移除本篮", "Unfile basket"],
+          ["rmdir", "删除空目录", "Delete empty folder"],
+        ]) +
+        "</details>" +
         input("name083", "题篮名称", "Basket name", b.name) +
         '<div class="bar081">' +
         buttons([
@@ -280,6 +399,86 @@ export function tools(ws, query, selected, tab, refresh) {
         button("export", t("导出 JSON", "Export JSON"));
     }
     if (tab === "filters") {
+      find("#preset083").value = presetName;
+      if (presetName)
+        msg(
+          t("方案范围 · 题库 ", "Preset · banks ") +
+            (banks.length || t("全部", "all")) +
+            " · " +
+            (side === "w"
+              ? t("白先", "White")
+              : side === "b"
+                ? t("黑先", "Black")
+                : t("双方", "Both")),
+        );
+      if (
+        filter.directory &&
+        !ws.directories.some((x) => x.path === filter.directory)
+      ) {
+        find("#directory").add(
+          new Option(
+            filter.directory + t("（缺失）", " (missing)"),
+            filter.directory,
+            true,
+            true,
+          ),
+        );
+      }
+      find("#import110").onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file || working) return;
+        try {
+          if (file.size > 65536) throw Error();
+          const p = JSON.parse(await file.text());
+          if (
+            p.format !== "JYFilter1" ||
+            typeof p.name !== "string" ||
+            !p.name.trim() ||
+            !p.filter ||
+            !p.plan
+          )
+            throw Error();
+          const f = {};
+          for (const k of [
+            "pieces",
+            "steps",
+            "plays",
+            "days",
+            "child",
+            "status",
+          ])
+            if (typeof p.filter[k] === "string")
+              f[k] = p.filter[k].slice(0, 40);
+          for (const k of ["kids", "star"]) f[k] = p.filter[k] === true;
+          f.themes = Object.keys(tags).filter(
+            (k) =>
+              Array.isArray(p.filter.themes) && p.filter.themes.includes(k),
+          );
+          let name = p.name.trim().slice(0, 80);
+          while (ws.presets.some((x) => x.name === name)) name += " +";
+          const clean = (keys) =>
+            Object.fromEntries(
+              keys
+                .filter((k) => Number.isInteger(p.plan.quotas?.[k]))
+                .map((k) => [k, p.plan.quotas[k]]),
+            );
+          const data = {
+            total: Number(p.plan.total) || 10,
+            white: p.plan.white == null ? null : Number(p.plan.white),
+            sort: !!p.plan.sort,
+            quotas: clean(quotaKeys),
+            levels: Object.fromEntries(
+              bands.map(([k]) => [k, Number(p.plan.levels?.[k]) || 0]),
+            ),
+          };
+          ws.presets.push({ name, filter: f, plan: data });
+          await save();
+          paint();
+          msg(t("已导入 ", "Imported ") + name);
+        } catch {
+          msg(t("无法导入方案", "Cannot import preset"));
+        }
+      };
       let timer,
         version = 0;
       target.oninput = () => {
@@ -292,9 +491,9 @@ export function tools(ws, query, selected, tab, refresh) {
           const result = await desk.tactics({
             category,
             ids: category === "basket" ? basket(ws).ids : [],
-            side: query.side,
+            side,
             filter: collect(),
-            banks: query.banks,
+            banks,
             countOnly: true,
           });
           if (!result.cancelled && id === version && label.isConnected)
@@ -312,6 +511,7 @@ export function tools(ws, query, selected, tab, refresh) {
   }
   function order() {
     const b = basket(ws);
+    find("#basket083 + b").textContent = b.ids.length;
     find("#order083").innerHTML =
       b.ids
         .map(
@@ -325,6 +525,9 @@ export function tools(ws, query, selected, tab, refresh) {
               "lock:" + j,
               b.locks.includes(id) ? t("已锁", "Locked") : t("锁定", "Lock"),
             ) +
+            (tab === "filters" && !b.locks.includes(id)
+              ? button("replace:" + j, t("换题", "Replace"))
+              : "") +
             button("up:" + j, "↑") +
             button("down:" + j, "↓") +
             button("drop:" + j, "×") +
@@ -335,7 +538,15 @@ export function tools(ws, query, selected, tab, refresh) {
   }
   function collect() {
     const f = { kids: find("#kids").checked, star: find("#star").checked };
-    for (const k of ["text", "group", "status", ...filters.map((v) => v[0])])
+    for (const k of [
+      "text",
+      "group",
+      "status",
+      "days",
+      "directory",
+      "child",
+      ...filters.map((v) => v[0]),
+    ])
       if (val(k)) f[k] = val(k);
     const themes = Array.from(
       d.querySelectorAll("[data-topic]:checked"),
@@ -373,100 +584,184 @@ export function tools(ws, query, selected, tab, refresh) {
         case "sets":
         case "share":
         case "filters":
+          if (tab === "filters") {
+            plan = options();
+            filter = collect();
+            presetName = val("preset083");
+          }
           tab = k;
           return paint();
         case "apply":
         case "clear":
           if (find("#scope091")?.checked) query.category = "all";
+          if (k === "apply") Object.assign(query, { banks, side });
           query.filter = k === "clear" ? {} : collect();
           query.page = 0;
           query.number = "";
           dirty = true;
           return d.close();
+        case "mkdir":
+        case "fileCopy":
+        case "fileMove":
+        case "unfile":
+        case "rmdir": {
+          const path = val("path110")
+            .split("/")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join("/");
+          const src = ws.directories.find((x) => x.path === val("from110"));
+          if (["fileMove", "unfile", "rmdir"].includes(k) && !src)
+            return msg(t("请选择原目录", "Choose source"));
+          if (k === "rmdir") {
+            if (
+              src.ids.length ||
+              ws.directories.some((x) => x.path.startsWith(src.path + "/"))
+            )
+              return msg(t("请先清空目录及子目录", "Folder is not empty"));
+            ws.directories.splice(ws.directories.indexOf(src), 1);
+            break;
+          }
+          if (k !== "unfile" && (!path || path.length > 180))
+            return msg(t("请输入目标路径", "Enter target path"));
+          if (
+            k !== "mkdir" &&
+            (!b.ids.length ||
+              !confirm(
+                t("整理题篮，题数 ", "Organize basket, puzzles: ") +
+                  b.ids.length,
+              ))
+          )
+            return;
+          if (k === "fileMove" || k === "unfile")
+            src.ids = src.ids.filter((id) => !b.ids.includes(id));
+          if (k !== "unfile") {
+            let prefix = "";
+            for (const part of path.split("/")) {
+              prefix += (prefix ? "/" : "") + part;
+              if (!ws.directories.some((x) => x.path === prefix))
+                ws.directories.push({ path: prefix, ids: [] });
+            }
+            const dest = ws.directories.find((x) => x.path === path);
+            if (k !== "mkdir") dest.ids = [...new Set([...dest.ids, ...b.ids])];
+            ws.directories.sort((a, b) => a.path.localeCompare(b.path));
+          }
+          report = t("目录已更新", "Folders updated");
+          break;
+        }
+        case "copyPlan": {
+          plan = options();
+          filter = collect();
+          const p = structuredClone(ws.presets[j]);
+          do {
+            p.name += " +";
+          } while (ws.presets.some((x) => x.name === p.name));
+          ws.presets.push(p);
+          break;
+        }
+        case "sharePlan": {
+          const p = ws.presets[j],
+            { group, text, directory, ...portable } = p.filter;
+          if (
+            await desk.tactics({
+              op: "savePlan",
+              data: {
+                format: "JYFilter1",
+                name: p.name,
+                filter: portable,
+                plan: p.plan || { total: 10 },
+              },
+            })
+          )
+            msg(
+              t(
+                "已导出，不含班名、关键词、目录和题目",
+                "Exported without class, search text, folders or puzzles",
+              ),
+            );
+          return;
+        }
         case "preset": {
           const name = val("preset083");
           if (!name) return;
           const p = ws.presets.find((x) => x.name === name);
-          if (p) p.filter = collect();
-          else ws.presets.push({ name, filter: collect() });
+          plan = options();
+          presetName = name;
+          const data = { name, filter: collect(), plan, banks, side };
+          if (p) Object.assign(p, data);
+          else ws.presets.push(data);
           filter = collect();
           break;
         }
         case "forget":
+          if (!confirm(t("删除方案？", "Delete preset?"))) return;
           ws.presets.splice(j, 1);
           break;
         case "load":
+          banks = ws.presets[j].banks ?? query.banks ?? [];
+          side = ws.presets[j].side ?? query.side ?? "";
+          plan = ws.presets[j].plan || {};
+          presetName = ws.presets[j].name;
           filter = { ...ws.presets[j].filter };
           for (const k of ["min", "max", "dev", "pop"]) delete filter[k];
           return paint();
+        case "replace":
         case "draw": {
-          const n = +val("drawCount"),
-            white = val("white");
-          if (
-            !Number.isInteger(n) ||
-            n < 1 ||
-            n > 500 ||
-            n < b.locks.length ||
-            (white && (!Number.isInteger(+white) || +white > n || +white < 0))
-          )
-            return msg(
-              t(
-                "数量须为 1–500，且不能少于锁定数",
-                "Check total and locked count",
-              ),
-            );
           filter = collect();
-          const draw = (size, side) =>
-            size
-              ? desk.tactics({
-                  ...query,
-                  category:
-                    find("#scope091")?.checked || query.category === "basket"
-                      ? "all"
-                      : query.category,
-                  filter,
-                  banks: query.banks,
-                  draw: size,
-                  side,
-                  exclude: b.locks,
-                })
-              : [];
-          let picks;
-          if (white) {
-            const w = (
-              await desk.tactics({
-                category: "basket",
-                ids: b.locks,
-                side: "w",
-              })
-            ).total;
-            if (+white < w || n - white < b.locks.length - w || query.side)
-              return msg(
-                t(
-                  "请核对锁定题比例，并将行棋方切到双方",
-                  "Check locks and select both sides",
-                ),
-              );
-            picks = [
-              ...(await draw(+white - w, "w")),
-              ...(await draw(n - white - b.locks.length + w, "b")),
-            ];
-          } else picks = await draw(n - b.locks.length, query.side);
-          if (picks.length + b.locks.length < n)
+          plan = options();
+          const locks = b.ids.filter((v) =>
+            k === "replace" ? v !== id : b.locks.includes(v),
+          );
+          const result = await desk.tactics({
+            category:
+              find("#scope091")?.checked || query.category === "basket"
+                ? "all"
+                : query.category,
+            banks,
+            filter,
+            side,
+            draw: true,
+            exclude: b.ids,
+            plan: {
+              ...plan,
+              total: k === "replace" ? b.ids.length : plan.total,
+              locks,
+            },
+          });
+          if (!result.ids) {
+            const labels = {
+              total: t(
+                "总数、配额或先手数无效",
+                "Invalid total, quotas or side",
+              ),
+              locks: t("锁题无效或局面重复", "Invalid or duplicate locks"),
+              limit: t("组合过多，请简化配额", "Search limit, simplify quotas"),
+              conflict: t("锁题、先手与配额冲突", "Conflicting constraints"),
+              w: t("白先", "White"),
+              b: t("黑先", "Black"),
+              "*": t("可用新题", "Fresh puzzles"),
+              ...Object.fromEntries(bands.map(([k, z, e]) => [k, t(z, e)])),
+            };
             return msg(
-              t(
-                "题量不足，保留原题篮。缺 ",
-                "Not enough matches. Basket unchanged. Missing ",
-              ) +
-                (n - b.locks.length - picks.length),
+              t("原题篮已保留 · ", "Basket unchanged · ") +
+                (labels[result.key] || tags[result.key]?.[+isEnglish()] || "") +
+                (result.missing && result.key !== "total"
+                  ? t(" 缺 ", " short by ") + result.missing
+                  : ""),
             );
-          if (
-            b.ids.length &&
-            !confirm(t("替换本篮未锁定项？", "Replace unlocked items?"))
-          )
-            return;
-          b.ids = [...b.ids.filter((v) => b.locks.includes(v)), ...picks];
-          report = t("已抽取 ", "Selected ") + n;
+          }
+          if (k === "replace")
+            b.ids[j] = result.ids.find((x) => !locks.includes(x));
+          else {
+            if (
+              b.ids.length &&
+              !confirm(t("替换本篮未锁定项？", "Replace unlocked items?"))
+            )
+              return;
+            b.ids = result.ids;
+          }
+          ws.lastPlan = plan;
+          report = t("已选题 ", "Selected ") + b.ids.length;
           break;
         }
         case "jump":
@@ -651,7 +946,8 @@ export function tools(ws, query, selected, tab, refresh) {
       }
       dirty = true;
       await save();
-      if (["up", "down", "lock", "drop", "draw"].includes(k)) order();
+      if (["up", "down", "lock", "drop", "draw", "replace"].includes(k))
+        order();
       else paint();
       msg(report);
     } catch (error) {
