@@ -75,9 +75,13 @@ export async function word(items, o, l, labels) {
   const files = {},
     images = [],
     pageParts = [];
-  const mm = l.size * (o.coords ? 546 / 512 : 1);
+  const mm = (i) => l.placements[i].size * (o.coords ? 546 / 512 : 1);
   for (const [i, item] of items.entries()) {
-    files["word/media/" + i + ".png"] = await raster(item, o, mm);
+    files["word/media/" + i + ".png"] = await raster(
+      item,
+      { ...o, orientation: l.placements[i].orientation },
+      mm(i),
+    );
     images.push(
       '<Relationship Id="rId' +
         i +
@@ -89,11 +93,12 @@ export async function word(items, o, l, labels) {
     );
   }
   const nx = l.cutX ? 2 : 1,
-    ny = l.cutY ? 2 : 1,
-    cols = o.cols * nx;
-  const cw = (l.width - 2) / cols;
+    ny = l.cutY ? 2 : 1;
   let seq = 0;
   for (const [page, copies] of l.pages.entries()) {
+    const grid = l.settings[page],
+      cols = grid.cols * nx,
+      cw = (l.width - 2) / cols;
     let table =
       '<w:tbl><w:tblPr><w:tblW w:w="' +
       tw(l.width - 2) +
@@ -118,7 +123,7 @@ export async function word(items, o, l, labels) {
           '"/><w:gridSpan w:val="' +
           span +
           '"/><w:tcBorders>' +
-          (x === o.cols && nx === 2 ? border("left") : "") +
+          (x === grid.cols && nx === 2 ? border("left") : "") +
           (bottom && y === 0 && ny === 2 ? border("bottom") : "") +
           '</w:tcBorders><w:vAlign w:val="center"/></w:tcPr>' +
           content +
@@ -129,18 +134,19 @@ export async function word(items, o, l, labels) {
       table += tr(head);
       for (let x = 0; x < nx; x++)
         table += cell(
-          x * o.cols,
-          o.cols,
-          para(o.title, 28, 7, true) + para(labels.fields, 18, 5),
+          x * grid.cols,
+          grid.cols,
+          para(o.grids?.[page]?.heading || o.title, 28, 7, true) +
+            para(labels.fields, 18, 5),
         );
       table += "</w:tr>";
-      const h = (l.height / ny - head - l.footer - 3 / ny) / o.rows;
-      for (let r = 0; r < o.rows; r++) {
+      const h = (l.height / ny - head - l.footer - 3 / ny) / grid.rows;
+      for (let r = 0; r < grid.rows; r++) {
         table += tr(h);
         for (let x = 0; x < cols; x++) {
           const slot =
-            copies[y * nx + Math.floor(x / o.cols)].cells[
-              r * o.cols + (x % o.cols)
+            copies[y * nx + Math.floor(x / grid.cols)].cells[
+              r * grid.cols + (x % grid.cols)
             ];
           let content = "<w:p/>";
           if (slot) {
@@ -149,14 +155,14 @@ export async function word(items, o, l, labels) {
             content =
               para(label.title, 18, 5, true) +
               (label.prompt ? para(label.prompt, 16, 4) : "") +
-              picture(i, ++seq, mm);
+              picture(i, ++seq, mm(i));
             content += o.teacher
               ? para(label.answer, 16, 4)
               : para("_".repeat(Math.floor((cw - 10) / 1.8)), 17, 5).repeat(
-                  o.lines,
+                  slot.lines,
                 );
           }
-          table += cell(x, 1, content, r === o.rows - 1 && !l.footer);
+          table += cell(x, 1, content, r === grid.rows - 1 && !l.footer);
         }
         table += "</w:tr>";
       }
@@ -164,8 +170,8 @@ export async function word(items, o, l, labels) {
         table += tr(l.footer);
         for (let x = 0; x < nx; x++)
           table += cell(
-            x * o.cols,
-            o.cols,
+            x * grid.cols,
+            grid.cols,
             para(page + 1 + " / " + l.pages.length, 14, 4),
             true,
           );

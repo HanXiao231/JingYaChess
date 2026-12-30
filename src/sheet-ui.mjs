@@ -1,3 +1,4 @@
+import { arrange, conflict, numberLabel } from "./arrange.mjs";
 import { exchange, readSheet } from "./exchange.mjs";
 import { lecture } from "./lecture.mjs";
 import { caption } from "./topics.cjs";
@@ -24,22 +25,39 @@ function labels(items, o) {
     fields: o.teacher
       ? t("教师答案", "Teacher key")
       : o.fields
-        ? t(
-            "姓名 __________　日期 __________",
-            "Name __________ Date __________",
-          )
+        ? [
+            o.showName && t("姓名 ______", "Name ______"),
+            o.showClass && t("班级 ____", "Class ____"),
+            o.showDate && t("日期 ______", "Date ______"),
+            o.signature && t("签字 ____", "Sign ____"),
+          ]
+            .filter(Boolean)
+            .join("　")
         : "",
     cells: items.map((item, i) => ({
       title:
-        String(i + 1).padStart(2, "0") +
+        (item.no ?? String(i + 1).padStart(2, "0")) +
         "　" +
         (o.side
-          ? item.black
-            ? t(item.label ? "黑先" : "黑方先走", "Black to move")
-            : t(item.label ? "白先" : "白方先走", "White to move")
+          ? o.turnFormat === "icon"
+            ? item.black
+              ? "● "
+              : "○ "
+            : o.turnFormat === "short"
+              ? item.black
+                ? t("黑先", "Black")
+                : t("白先", "White")
+              : item.black
+                ? t(item.label ? "黑先" : "黑方先走", "Black to move")
+                : t(item.label ? "白先" : "白方先走", "White to move")
           : "") +
         (item.label ? (o.side && isEnglish() ? " · " : "") + item.label : ""),
-      prompt: o.prompts ? item.prompts.filter(Boolean).join(" · ") : "",
+      prompt: [
+        o.blocks?.[i]?.instruction,
+        o.prompts ? item.prompts.filter(Boolean).join(" · ") : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       answer: o.teacher
         ? item.answers.map((a) => a || t("待补答案", "No solution")).join(" · ")
         : "",
@@ -68,7 +86,7 @@ function pageHtml(items, o, l, i) {
         ? ";flex-direction:column;justify-content:space-evenly;color:#234849"
         : "") +
       '"><div style="font-weight:700;font-size:5mm">' +
-      esc(o.title) +
+      esc(o.grids?.[i]?.heading || o.title) +
       "</div><div>" +
       esc(text.fields) +
       "</div></div>";
@@ -76,9 +94,11 @@ function pageHtml(items, o, l, i) {
       const item = items[cell.index],
         label = text.cells[cell.index],
         answer = esc(label.answer);
-      const size = l.size * (o.coords ? 546 / 512 : 1);
+      const size = cell.size * (o.coords ? 546 / 512 : 1);
       html +=
-        '<div class="slot" style="' +
+        '<div class="slot" data-block="' +
+        cell.index +
+        '" style="' +
         box(cell.x, cell.y, cell.w, cell.h) +
         '"><div class="cap">' +
         esc(label.title) +
@@ -86,13 +106,13 @@ function pageHtml(items, o, l, i) {
         (label.prompt
           ? '<div class="answer">' + esc(label.prompt) + "</div>"
           : "") +
-        diagram(item, o).replace(
+        diagram(item, { ...o, orientation: cell.orientation }).replace(
           "<svg ",
           '<svg style="width:' + size + "mm;height:" + size + 'mm" ',
         ) +
         (o.teacher
           ? '<div class="answer">' + answer + "</div>"
-          : '<div class="line"></div>'.repeat(o.lines)) +
+          : '<div class="line"></div>'.repeat(cell.lines)) +
         "</div>";
     }
     if (l.footer)
@@ -124,6 +144,17 @@ export async function openSheet(ids, selected, supplied, saved) {
     width: 210,
     height: 297,
     breaks: [],
+    grids: [],
+    blocks: [],
+    free: false,
+    snap: true,
+    showName: true,
+    showDate: true,
+    showClass: false,
+    signature: false,
+    turnFormat: "normal",
+    numbering: "continuous",
+    startNo: 1,
     center: false,
     light: "#ffffff",
     style: 0,
@@ -139,7 +170,7 @@ export async function openSheet(ids, selected, supplied, saved) {
     landscape: false,
   };
   let o = {
-    ...defaults,
+    ...structuredClone(defaults),
     ...JSON.parse(localStorage.getItem("jyPrint1") || "{}"),
     teacher: false,
   };
@@ -149,6 +180,8 @@ export async function openSheet(ids, selected, supplied, saved) {
     rows = result.rows;
     o = result.options;
   }
+  o.blocks ??= [];
+  o.grids ??= [];
   const shelf = JSON.parse(localStorage.getItem("jyShelf090") || "[]");
   let simple = false,
     step = 0;
@@ -198,6 +231,83 @@ export async function openSheet(ids, selected, supplied, saved) {
           : 'value="' + esc(o[k]) + '"') +
         ">") +
     "</label>";
+  const picked = new Set(),
+    history = [];
+  function checkpoint() {
+    history.push({ o: structuredClone(o), rows: rows.slice(), index });
+    if (history.length > 25) history.shift();
+  }
+  let dragging,
+    advanced = false;
+  const block = (i) => (o.blocks[i] ??= {});
+  const tools = () =>
+    '<details id="compose120" ' +
+    (advanced ? "open" : "") +
+    "><summary>" +
+    t("本页与自由排版", "Page & free layout") +
+    "</summary>" +
+    "<label>" +
+    t("本页行 × 列", "Page rows × cols") +
+    '<input type="number" min="1" max="16" id="pr120" style="width:48px"><input type="number" min="1" max="12" id="pc120" style="width:48px"></label>' +
+    '<input class="wide" maxlength="60" id="heading120" placeholder="' +
+    t("本页章节标题", "Page heading") +
+    '">' +
+    btn("pageGrid", t("应用本页", "Apply page")) +
+    btn("resetGrid", t("跟随全卷", "Inherit")) +
+    field("free", t("自由拖动", "Move freely"), "checkbox") +
+    field("snap", t("吸附 5 mm", "Snap 5 mm"), "checkbox") +
+    "<small>" +
+    t(
+      "点选题块，Ctrl 多选。自由模式默认缩至 80%。Word 按表格重排，精确位置请导出 PDF。",
+      "Click a block, Ctrl for more. Free mode starts at 80%. Word reflows tables. Use PDF for exact positions.",
+    ) +
+    '</small><p id="chosen120"></p>' +
+    "<label>" +
+    t("题块 %", "Block %") +
+    '<input type="number" min="40" max="100" id="scale120"></label>' +
+    "<label>" +
+    t("答题线", "Lines") +
+    '<input type="number" min="0" max="12" id="lines120"></label>' +
+    "<label>" +
+    t("方向", "View") +
+    '<select id="view120"><option value="">' +
+    t("随全卷", "Inherit") +
+    '</option><option value="white">' +
+    t("白下", "White") +
+    '</option><option value="black">' +
+    t("黑下", "Black") +
+    '</option><option value="solver">' +
+    t("先手下", "Solver") +
+    "</option></select></label>" +
+    '<input class="wide" maxlength="100" id="instruction120" placeholder="' +
+    t("学生可见的补充题干", "Visible student instruction") +
+    '">' +
+    btn("editBlock", t("应用选中", "Apply selection")) +
+    btn("lockBlock", t("锁定", "Lock")) +
+    btn("unlockBlock", t("解锁", "Unlock")) +
+    btn("alignX", t("左对齐", "Left")) +
+    btn("alignY", t("顶对齐", "Top")) +
+    btn("undo120", t("撤销排版", "Undo layout")) +
+    btn("resetBlock", t("还原选中", "Reset selection")) +
+    btn("resetPage", t("还原本页题块", "Reset page blocks")) +
+    field("numbering", t("编号", "Numbers"), [
+      ["continuous", t("连续", "Continuous")],
+      ["page", t("每页重置", "Per page")],
+      ["source", t("原题号", "Original ID")],
+      ["bracket", t("括号", "Brackets")],
+      ["none", t("无", "None")],
+    ]) +
+    field("startNo", t("起始号", "Start at"), "number") +
+    field("turnFormat", t("先手标记", "Turn label"), [
+      ["normal", t("标准", "Standard")],
+      ["short", t("简写", "Short")],
+      ["icon", "○ / ●"],
+    ]) +
+    field("showName", t("姓名", "Name"), "checkbox") +
+    field("showDate", t("日期", "Date"), "checkbox") +
+    field("showClass", t("班级", "Class"), "checkbox") +
+    field("signature", t("签字", "Signature"), "checkbox") +
+    "</details>";
   function render() {
     d.innerHTML =
       "<style>" +
@@ -217,6 +327,11 @@ export async function openSheet(ids, selected, supplied, saved) {
  #sheet090 .tools input:not([type=checkbox]),#sheet090 .tools select{width:108px;min-width:0}
  #sheet090 .tools button{padding:4px 7px;height:30px}
  #sheet090 .canvas{background:#43494d;overflow:auto;display:grid;place-items:center;min-width:0;padding:10px}
+ #sheet090 .canvas .slot{cursor:pointer;user-select:none}
+ #sheet090 .canvas .jyPaper.free120{background-image:linear-gradient(#598c9e25 1px,transparent 1px),linear-gradient(90deg,#598c9e25 1px,transparent 1px);background-size:5mm 5mm}
+ #sheet090 .free120 .slot{outline:.35mm dashed #86a7ae;touch-action:none;cursor:move}
+ #sheet090 .canvas .slot.selected120{outline:.7mm solid #118365;z-index:2}
+ #sheet090 .canvas .slot.lock120{cursor:not-allowed;box-shadow:inset 0 0 0 .7mm #d98e32}
  #sheet090 .note{color:#ffd998;flex:1}
  #sheet090 button.active{background:#a4e4c5;color:#152822}
  ` +
@@ -276,6 +391,17 @@ export async function openSheet(ids, selected, supplied, saved) {
         )
         .join("") +
       '</div><div class="canvas"></div><div class="tools">' +
+      (simple
+        ? ""
+        : tools() +
+          "<details><summary>" +
+          t("用途模板", "Quick layouts") +
+          "</summary>" +
+          btn("quiz", t("课堂小测", "Quiz")) +
+          btn("exam", t("考试", "Exam")) +
+          btn("booklet", t("练习册", "Workbook")) +
+          btn("ink", t("省墨配色", "Low ink")) +
+          "</details>") +
       "<details open><summary>" +
       t("更多导出", "More formats") +
       '</summary><select id="exchange10" class="wide">' +
@@ -294,7 +420,10 @@ export async function openSheet(ids, selected, supplied, saved) {
             k +
             '">' +
             (k === "jyws"
-              ? t("教师试卷（含答案，已脱敏）", "Teacher copy • answers included")
+              ? t(
+                  "教师试卷（含答案，已脱敏）",
+                  "Teacher copy • answers included",
+                )
               : k.toUpperCase()) +
             "</option>",
         )
@@ -375,7 +504,7 @@ export async function openSheet(ids, selected, supplied, saved) {
       ]) +
       field("dark", t("深格", "Dark"), "color") +
       field("coords", t("坐标", "Coordinates"), "checkbox") +
-      field("fields", t("姓名日期", "Name/date"), "checkbox") +
+      field("fields", t("学生信息栏", "Student fields"), "checkbox") +
       field("labelMode", t("题目标签", "Labels"), [
         ["auto", t("杀棋优先", "Mate first")],
         ["motif", t("主题优先", "Motif first")],
@@ -409,27 +538,22 @@ export async function openSheet(ids, selected, supplied, saved) {
         label: caption(r, en, o.labelMode),
       }));
       l = layout(rows.length, o);
-      const extra = labels(items, o).cells.reduce(
-        (n, v) =>
-          Math.max(
-            n,
-            (v.prompt ? 5 : 0) +
-              (o.teacher
-                ? Math.ceil(
-                    v.answer.length /
-                      Math.max(7, Math.floor(l.pages[0][0].cells[0].w / 2)),
-                  ) * 4
-                : 0),
-          ),
-        0,
+      arrange(l, o, labels(items, o).cells);
+      items.forEach(
+        (v, i) => (v.no = numberLabel(o, i, l.placements[i].local, rows[i].id)),
       );
-      const limit =
-        (l.pages[0][0].cells[0].h - 6 - extra - (o.teacher ? 0 : 5 * o.lines)) /
-        (o.coords ? 546 / 512 : 1);
-      if (limit < 15) throw Error(t("请减少行数", "Use fewer rows"));
-      l.size = Math.min(l.size, Math.floor(limit * 10) / 10);
       index = Math.max(0, Math.min(l.pages.length - 1, index));
       canvas.innerHTML = pageHtml(items, o, l, index);
+      canvas.firstChild.classList.toggle("free120", o.free);
+      for (const i of picked)
+        if (l.placements[i]?.page !== index) picked.delete(i);
+      if (find("#compose120")) {
+        find("#compose120").ontoggle = (e) => (advanced = e.target.open);
+        find("#heading120").value = o.grids[index]?.heading || "";
+        find("#pr120").value = l.settings[index].rows;
+        find("#pc120").value = l.settings[index].cols;
+      }
+      selection();
       canvas.firstChild.style.zoom = Math.max(
         0.1,
         (Math.min(
@@ -441,7 +565,16 @@ export async function openSheet(ids, selected, supplied, saved) {
       );
       find(".page").textContent = index + 1 + " / " + l.pages.length;
       find(".note").textContent =
-        l.size.toFixed(1) +
+        (conflict(l)
+          ? t("重叠或越界 · 第 ", "Overlap or outside · page ") +
+            conflict(l) +
+            " · "
+          : "") +
+        l.settings[index].rows +
+        " × " +
+        l.settings[index].cols +
+        " · " +
+        Math.min(...l.pages[index][0].cells.map((c) => c.size)).toFixed(1) +
         " mm" +
         (l.small ? t(" · 棋盘偏小", " · Small board") : "");
       try {
@@ -457,13 +590,208 @@ export async function openSheet(ids, selected, supplied, saved) {
       }
       localStorage.setItem(
         "jyPrint1",
-        JSON.stringify({ ...o, teacher: false }),
+        JSON.stringify({
+          ...o,
+          teacher: false,
+          blocks: [],
+          grids: [],
+          breaks: [],
+          free: false,
+        }),
       );
     } catch (e) {
       l = null;
       find(".note").textContent = e.message;
     }
   }
+  function selection() {
+    for (const el of d.querySelectorAll(".canvas [data-block]")) {
+      const i = +el.dataset.block;
+      el.classList.toggle("selected120", picked.has(i));
+      el.classList.toggle("lock120", !!o.blocks[i]?.locked);
+    }
+    if (!find("#compose120")) return;
+    const b = o.blocks[[...picked][0]] || {};
+    find("#chosen120").textContent = picked.size
+      ? t("已选 ", "Selected ") + [...picked].map((i) => i + 1).join(", ")
+      : t("尚未选中", "No selection");
+    find("#instruction120").value = b.instruction || "";
+    find("#scale120").value = b.scale ?? 80;
+    find("#lines120").value = b.lines ?? o.lines;
+    find("#view120").value = b.orientation || "";
+  }
+  function handleLayout(a) {
+    const note = (s) => {
+      find(".note").textContent = s;
+      return true;
+    };
+    if (a === "pageGrid" || a === "resetGrid") {
+      const rows = +find("#pr120").value,
+        cols = +find("#pc120").value;
+      const old = o.grids[index];
+      o.grids[index] =
+        a === "resetGrid"
+          ? null
+          : { rows, cols, heading: find("#heading120").value.trim() };
+      try {
+        layoutCheck();
+      } catch (e) {
+        o.grids[index] = old;
+        return note(e.message);
+      }
+      picked.clear();
+      preview();
+      return true;
+    }
+    if (
+      ![
+        "editBlock",
+        "lockBlock",
+        "unlockBlock",
+        "alignX",
+        "alignY",
+        "resetBlock",
+        "resetPage",
+      ].includes(a)
+    )
+      return false;
+
+    if (!l) return note(t("请先修正纸张尺寸", "Check paper settings"));
+    const targets =
+      a === "resetPage"
+        ? l.pages[index][0].cells.map((c) => c.index)
+        : [...picked];
+    if (!targets.length) return note(t("请先点选题块", "Select a block first"));
+    const old = structuredClone(o.blocks);
+    if (
+      a === "editBlock" &&
+      targets.length > 1 &&
+      !confirm(
+        t(
+          "将首个选中题块的设置和补充题干应用到所有未锁定选中题？",
+          "Apply the first block’s settings and instruction to all unlocked selected blocks?",
+        ),
+      )
+    )
+      return true;
+    for (const i of targets) {
+      const b = block(i);
+      if (a === "unlockBlock") b.locked = false;
+      if (b.locked) continue;
+      if (a === "lockBlock") b.locked = true;
+      if (a === "resetPage" || a === "resetBlock") o.blocks[i] = null;
+      if (a === "editBlock") {
+        const scale = +find("#scale120").value,
+          lines = +find("#lines120").value;
+        if (
+          !Number.isInteger(scale) ||
+          scale < 40 ||
+          scale > 100 ||
+          !Number.isInteger(lines) ||
+          lines < 0 ||
+          lines > 12
+        )
+          return note(
+            t("题块 40–100%，答题线 0–12", "Scale 40–100%, lines 0–12"),
+          );
+        Object.assign(b, {
+          scale,
+          lines,
+          instruction: find("#instruction120").value.trim(),
+          orientation: find("#view120").value,
+        });
+      }
+      if (a === "alignX" || a === "alignY") {
+        if (!o.free) return note(t("请启用自由拖动", "Enable free mode"));
+        const k = a === "alignX" ? "x" : "y";
+        b["d" + k] =
+          (b["d" + k] || 0) + l.placements[targets[0]][k] - l.placements[i][k];
+      }
+    }
+    try {
+      layoutCheck();
+    } catch (e) {
+      o.blocks = old;
+      return note(e.message);
+    }
+    preview();
+    return true;
+  }
+  function layoutCheck() {
+    const test = arrange(layout(rows.length, o), o, labels(items, o).cells);
+    if (conflict(test))
+      throw Error(t("调整会重叠或超出边界", "Would overlap or exceed bounds"));
+  }
+  d.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest(".canvas .slot");
+    if (!el || e.button !== 0 || !l) return;
+    const i = +el.dataset.block;
+    if (find("#compose120")) find("#compose120").open = true;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      if (picked.has(i)) picked.delete(i);
+      else picked.add(i);
+      selection();
+      return;
+    }
+    if (!picked.has(i)) {
+      picked.clear();
+      picked.add(i);
+    }
+    selection();
+    if (!o.free || o.blocks[i]?.locked) return;
+    e.preventDefault();
+    const ids = [...picked].filter((n) => !o.blocks[n]?.locked);
+    dragging = {
+      id: e.pointerId,
+      i,
+      x: e.clientX,
+      y: e.clientY,
+      ids,
+      ratio: el.parentElement.getBoundingClientRect().width / l.width,
+      dx: 0,
+      dy: 0,
+    };
+    d.setPointerCapture(e.pointerId);
+  });
+  d.addEventListener("pointermove", (e) => {
+    const g = dragging;
+    if (!g || g.id !== e.pointerId) return;
+    const c = l.placements[g.i];
+    for (const k of ["x", "y"]) {
+      const delta = ((k === "x" ? e.clientX : e.clientY) - g[k]) / g.ratio;
+      g["d" + k] =
+        o.snap && Math.abs(delta) > 1
+          ? Math.round((c[k] + delta) / 5) * 5 - c[k]
+          : delta;
+    }
+    for (const el of d.querySelectorAll(".canvas .slot"))
+      if (g.ids.includes(+el.dataset.block))
+        el.style.transform = "translate(" + g.dx + "mm," + g.dy + "mm)";
+  });
+  function finish(e) {
+    const g = dragging;
+    if (!g || g.id !== e.pointerId) return;
+    dragging = null;
+    if (e.type !== "pointerup" || Math.hypot(g.dx, g.dy) < 0.6)
+      return preview();
+    checkpoint();
+    const old = structuredClone(o.blocks);
+    for (const i of g.ids) {
+      const b = block(i);
+      b.dx = (b.dx || 0) + g.dx;
+      b.dy = (b.dy || 0) + g.dy;
+    }
+    try {
+      layoutCheck();
+      preview();
+    } catch (err) {
+      o.blocks = old;
+      preview();
+      find(".note").textContent = err.message;
+    }
+  }
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+    d.addEventListener(event, finish);
   const observer = new ResizeObserver(preview);
   d.onchange = async (e) => {
     const el = e.target,
@@ -474,7 +802,7 @@ export async function openSheet(ids, selected, supplied, saved) {
       try {
         const result = await recognize(file);
         if (!d.open) return;
-        o = { ...defaults, ...result, teacher: false };
+        o = { ...structuredClone(defaults), ...result, teacher: false };
         try {
           layout(rows.length, o);
         } catch {
@@ -499,6 +827,11 @@ export async function openSheet(ids, selected, supplied, saved) {
       return preview();
     }
     if (!k) return;
+    checkpoint();
+    if (k === "startNo")
+      el.value = String(
+        Math.max(1, Math.min(2000, Math.round(+el.value) || 1)),
+      );
     o[k] =
       el.type === "checkbox"
         ? el.checked
@@ -514,6 +847,43 @@ export async function openSheet(ids, selected, supplied, saved) {
     if (!action) return;
     const [a, n] = action.split(":"),
       j = Number(n);
+    if (a === "undo120") {
+      const last = history.pop();
+      if (!last)
+        return (find(".note").textContent = t(
+          "没有可撤销的排版",
+          "No layout changes",
+        ));
+      o = { ...last.o, teacher: o.teacher };
+      rows = last.rows;
+      index = last.index;
+      picked.clear();
+      return render();
+    }
+    if (
+      [
+        "pageGrid",
+        "resetGrid",
+        "editBlock",
+        "lockBlock",
+        "unlockBlock",
+        "alignX",
+        "alignY",
+        "resetBlock",
+        "resetPage",
+        "quiz",
+        "exam",
+        "booklet",
+        "ink",
+        "break",
+        "del",
+        "up",
+        "down",
+      ].includes(a) ||
+      Object.hasOwn(presets, a)
+    )
+      checkpoint();
+    if (handleLayout(a)) return;
     if (a === "lecture") return lecture(rows, rows[0]?.id);
     if (a === "exit") return d.close();
     if (a === "simple") {
@@ -548,9 +918,15 @@ export async function openSheet(ids, selected, supplied, saved) {
       const id = +find("#list090").value,
         entry = shelf[id];
       if (a === "loadLayout") {
+        checkpoint();
         if (!entry) return;
-        o = { ...defaults, ...structuredClone(entry.options), teacher: false };
+        o = {
+          ...structuredClone(defaults),
+          ...structuredClone(entry.options),
+          teacher: false,
+        };
         if (entry.rows) rows = structuredClone(entry.rows);
+        picked.clear();
         index = 0;
         return render();
       }
@@ -576,6 +952,12 @@ export async function openSheet(ids, selected, supplied, saved) {
           name,
           options: structuredClone({ ...o, teacher: false }),
         };
+        if (a === "saveLayout")
+          entry.options.blocks = entry.options.blocks.map((b) => {
+            if (!b) return null;
+            const { instruction, ...format } = b;
+            return format;
+          });
         if (a === "snapshot")
           entry.rows = rows.map(
             ({ id, fen, answer, body, meta, printLabel }) => ({
@@ -613,6 +995,10 @@ export async function openSheet(ids, selected, supplied, saved) {
     }
     if (["docx", "pdf", "html", "image", "exchange"].includes(a)) {
       if (!l) return;
+      if (conflict(l))
+        return (find(".note").textContent =
+          t("请处理重叠或越界 · 第 ", "Fix overlap or bounds · page ") +
+          conflict(l));
       const exportBtn = e.target;
       exportBtn.disabled = true;
       try {
@@ -687,14 +1073,64 @@ export async function openSheet(ids, selected, supplied, saved) {
       }
       return;
     }
+    if (a === "ink") {
+      o.light = "#ffffff";
+      o.dark = "#e2e2e2";
+      return render();
+    }
+    if (["quiz", "exam", "booklet"].includes(a)) {
+      const formats = {
+        quiz: {
+          rows: 2,
+          cols: 2,
+          lines: 2,
+          title: t("课堂小测", "Class quiz"),
+        },
+        exam: {
+          rows: 3,
+          cols: 2,
+          lines: 3,
+          showClass: true,
+          title: t("国际象棋测试", "Chess test"),
+        },
+        booklet: {
+          rows: 3,
+          cols: 3,
+          lines: 1,
+          fields: false,
+          title: t("战术练习册", "Tactics workbook"),
+        },
+      };
+      picked.clear();
+      o = { ...structuredClone(defaults), ...formats[a], teacher: o.teacher };
+      index = 0;
+      return render();
+    }
     if (Object.hasOwn(presets, a)) {
-      o = { ...defaults, ...presets[a], teacher: o.teacher };
+      o = { ...structuredClone(defaults), ...presets[a], teacher: o.teacher };
+      index = 0;
       if (en && a === "mate2") o.title = "Chess / Mate in two";
     }
     if (a === "student" || a === "teacher") o.teacher = a === "teacher";
     if (a === "prev") index--;
     if (a === "next") index++;
-    if (a === "del" && rows.length > 1) rows.splice(j, 1);
+    if (
+      ["up", "down", "del", "prev", "next"].includes(a) ||
+      Object.hasOwn(presets, a)
+    )
+      picked.clear();
+    if (a === "del" && rows.length > 1) {
+      rows.splice(j, 1);
+      o.blocks.splice(j, 1);
+      o.breaks = o.breaks
+        .filter((n) => n !== j)
+        .map((n) => (n > j ? n - 1 : n))
+        .filter(Boolean);
+    }
+    if ((a === "up" && j > 0) || (a === "down" && j < rows.length - 1)) {
+      const next = j + (a === "up" ? -1 : 1);
+      [o.blocks[j], o.blocks[next]] = [o.blocks[next], o.blocks[j]];
+    }
     if (a === "up" && j > 0) rows.splice(j - 1, 0, ...rows.splice(j, 1));
     if (a === "down" && j < rows.length - 1)
       rows.splice(j + 1, 0, ...rows.splice(j, 1));

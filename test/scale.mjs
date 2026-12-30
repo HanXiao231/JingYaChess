@@ -7,7 +7,7 @@ const dir = fs.mkdtempSync(path.resolve(".build/scale-")),
   file = path.join(dir, "personal.sqlite");
 const cat = openCatalog(
   dir,
-  path.resolve("release/静雅棋境-1.1.0/resources/app/starter.sqlite"),
+  path.resolve("release/静雅棋境-1.2.0/resources/app/starter.sqlite"),
 );
 const db = new DatabaseSync(file);
 try {

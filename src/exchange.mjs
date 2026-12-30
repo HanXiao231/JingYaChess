@@ -1,3 +1,4 @@
+import { readOverrides } from "./arrange.mjs";
 import { project } from "./share.cjs";
 import * as puzzleCore from "./puzzle-core.mjs";
 import { zipSync, strToU8 as bytes } from "fflate";
@@ -95,10 +96,13 @@ export function exchange(format, rows, items, o, en, html) {
       };
     });
     const options = {};
-    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode orientation title dark copies size landscape header footer".split(
+    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode orientation title dark copies size landscape header footer grids blocks free snap numbering startNo showName showDate showClass signature turnFormat".split(
       " ",
     ))
-      if (Object.hasOwn(o, k)) options[k] = o[k];
+      if (Object.hasOwn(o, k))
+        options[k] = ["grids", "blocks"].includes(k)
+          ? readOverrides(k, o[k])
+          : o[k];
     return bytes(
       JSON.stringify({ type: "JingYaSheet1", rows: safeRows, options }),
     );
@@ -201,6 +205,10 @@ export function readSheet(text, defaults) {
     throw Error("Invalid worksheet");
   const o = { ...defaults, teacher: false };
   for (const [key, v] of Object.entries(options)) {
+    if (key === "grids" || key === "blocks") {
+      o[key] = readOverrides(key, v);
+      continue;
+    }
     if (key === "breaks" && Array.isArray(v)) {
       o.breaks = v.filter(
         (x) => Number.isInteger(x) && x > 0 && x < rows.length,

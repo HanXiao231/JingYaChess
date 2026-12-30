@@ -91,29 +91,42 @@ export function layout(total, opts = {}) {
   if (![1, 2, 4].includes(o.copies)) throw RangeError("Invalid copies");
   const nx = o.copies === 4 || (o.copies === 2 && width >= height) ? 2 : 1,
     ny = o.copies / nx;
-  const cols = bounded(o.cols, 1, 12, true),
-    rows = bounded(o.rows, 1, 16, true);
+  bounded(o.cols, 1, 12, true);
+  bounded(o.rows, 1, 16, true);
   const margin = bounded(o.margin, 0, 80),
     gap = bounded(o.gap, 0, 50),
     header = bounded(o.header, 0, 100),
     footer = bounded(o.footer, 0, 100);
   const w = width / nx,
     h = height / ny;
-  const cw = (w - margin * 2 - gap * (cols - 1)) / cols,
-    ch = (h - margin * 2 - header - footer - gap * (rows - 1)) / rows;
   const axis = o.coords ? 4 : 0;
-  const maxSize =
-    Math.floor(
-      Math.min(cw - axis, ch - axis - 6 - 5 * bounded(o.lines, 0, 12, true)) *
-        100,
-    ) / 100;
-  if (maxSize < 15 || (o.size && bounded(o.size, 15, 1000) > maxSize))
-    throw RangeError("棋盘超出可用空间 / Board does not fit");
-  const size = o.size || maxSize;
-  const pages = [],
-    capacity = rows * cols;
+  const made = [],
+    settings = [];
   const breaks = new Set(o.breaks || []);
+  let minSize = Infinity,
+    minMax = Infinity;
   for (let i = 0; i < total;) {
+    const page = o.grids?.[made.length] || {};
+    const cols = bounded(page.cols ?? o.cols, 1, 12, true),
+      rows = bounded(page.rows ?? o.rows, 1, 16, true);
+    const cw = (w - margin * 2 - gap * (cols - 1)) / cols,
+      ch = (h - margin * 2 - header - footer - gap * (rows - 1)) / rows;
+
+    const maxSize =
+      Math.floor(
+        Math.min(cw - axis, ch - axis - 6 - 5 * bounded(o.lines, 0, 12, true)) *
+          100,
+      ) / 100;
+    if (
+      maxSize < 15 ||
+      (!page.cols && o.size && bounded(o.size, 15, 1000) > maxSize)
+    )
+      throw RangeError("棋盘超出可用空间 / Board does not fit");
+    const size = page.cols ? maxSize : o.size || maxSize;
+    const capacity = rows * cols;
+    minSize = Math.min(minSize, size);
+    minMax = Math.min(minMax, maxSize);
+    settings.push({ rows, cols, size });
     let count = 1;
     while (count < capacity && i + count < total && !breaks.has(i + count))
       count++;
@@ -136,22 +149,23 @@ export function layout(total, opts = {}) {
       });
       return { x, y, w, h, cells };
     });
-    pages.push(copies);
+    made.push(copies);
     i += count;
   }
   return {
     width,
     height,
-    size,
-    maxSize,
+    size: minSize,
+    maxSize: minMax,
+    settings,
     axis,
     margin,
     header,
     footer,
-    small: size < 35,
+    small: minSize < 35,
     cutX: nx === 2,
     cutY: ny === 2,
-    pages,
+    pages: made,
   };
 }
 export function diagram(

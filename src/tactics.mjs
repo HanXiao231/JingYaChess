@@ -403,14 +403,14 @@ export function mountTactics(pause, resume, gameFen) {
             "sets",
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
-          button("lecture", t("战术课堂", "Classroom")) +
-          button("practice",t("战术训练","Training")) +
           button("sheet", t("组卷与打印", "Worksheets")) +
           button("care",t("资料与维护","Data & maintenance")) +
           button("share", t("导入与分享", "Import / share")) +
           folder("basket") +
           folder("mine") +
           folder("all") +
+          button("lecture", t("战术课堂", "Classroom")) +
+          button("practice",t("战术训练","Training")) +
           folder("stars") +
           "<small>" +
           t("基础题库", "BASE LIBRARY") +
