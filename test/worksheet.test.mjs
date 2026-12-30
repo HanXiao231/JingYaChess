@@ -44,8 +44,30 @@ test("Student projection excludes all answers, wrong lines, metadata and notes",
   const student = printable(r);
   assert.deepEqual(Object.keys(student), ["board", "black", "prompts"]);
   assert.deepEqual(student.prompts, ["题目"]);
-  assert.deepEqual(printable(r, { teacher: true }).answers, ["Qe2# (Qd2)"]);
+  assert.deepEqual(printable(r, { teacher: true }).answers, [
+    "1. Qe2# (1. Qd2)",
+  ]);
   assert.ok(diagram(student).includes(">a</text>"));
   assert.notEqual(diagram(student), diagram(student, { orientation: "black" }));
   assert.throws(() => diagram(student, { dark: '" onload="' }));
+});
+test("Solutions restart at one and resume the correct side after a variation", () => {
+  const key = (row) => printable(row, { teacher: true }).answers[0];
+  assert.equal(
+    key({ fen: "8/8/8/8/8/8/8/8 b - - 7 36", answer: "e5 Nf3 Nc6 Bb5" }),
+    "1... e5 2. Nf3 Nc6 3. Bb5",
+  );
+  const root = {
+    children: [
+      {
+        san: "e4",
+        children: [{ san: "e5", children: [{ san: "Nf3" }] }, { san: "c5" }],
+      },
+      { san: "d4" },
+    ],
+  };
+  assert.equal(
+    key({ ...row, body: JSON.stringify({ questions: [{ root }] }) }),
+    "1. e4 (1. d4) 1... e5 (1... c5) 2. Nf3",
+  );
 });

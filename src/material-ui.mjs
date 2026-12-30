@@ -71,6 +71,8 @@ async function checkConflicts(rows) {
         return (
           "<p>#" +
           esc(r.number) +
+          (m.batch == null ? t(" · 已有题库", " · Library") :
+            t(" · 本批第 ", " · Batch row ") + (m.batch + 1) + t(" 题", "")) +
           " · " +
           esc(m.answer) +
           " → " +
@@ -113,7 +115,7 @@ async function checkConflicts(rows) {
   d.remove();
   return d.returnValue === "ok";
 }
-export async function materialDesk(refresh) {
+export async function materialDesk(refresh, onRemoved = () => {}) {
   const d = document.createElement("dialog");
   d.id = "materials";
   d.className = "studio";
@@ -846,7 +848,10 @@ export async function materialDesk(refresh) {
             )
           )
             return;
-          const result = await desk.tactics({ op: "undoScan" });
+          const courseIds = JSON.parse(localStorage.jyCourses094 || '{"courses":[]}')
+            .courses.flatMap(c => c.units.flatMap(u => u.sets.flat()));
+          const result = await desk.tactics({ op: "undoScan", courseIds });
+          if (result.removed) onRemoved();
           changed = true;
           return msg(
             t("撤销 / 保留　", "Removed / kept  ") +

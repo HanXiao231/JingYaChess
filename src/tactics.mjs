@@ -117,15 +117,33 @@ export function mountTactics(pause, resume, gameFen, linked) {
       }
     };
   const picked=new Set()
+  const removal=new Set()
+  let removalSet
+  function clearSelection(){
+    picked.clear()
+    removal.clear()
+  }
   function syncPicked(){
     const add=root.querySelector("[data-act=addPicked]")
     if(!add)return
+    const remove=root.querySelector("[data-act=removePicked]")
+    if(removalSet!==basket(ws)){removal.clear();removalSet=basket(ws)}
+    if(removal.size){
+      const available=new Set(removalSet.ids)
+      for(const id of removal)if(!available.has(id))removal.delete(id)
+    }
+    const inBasket=q.category==="basket"
+    add.hidden=inBasket
+    remove.hidden=!inBasket
+    const selected=inBasket?removal:picked
+    remove.disabled=!removal.size
+    remove.textContent=t("移出题篮","Remove from basket")+" · "+removal.size
     add.textContent=t("加入题篮","Add to basket")+" · "+picked.size
     add.disabled=!picked.size
     add.title=basket(ws).name
-    root.querySelector("[data-act=clearPicked]").disabled=!picked.size
+    root.querySelector("[data-act=clearPicked]").disabled=!selected.size
     const checks=[...root.querySelectorAll("[data-pick]")]
-    for(const c of checks)c.checked=picked.has(+c.dataset.pick)
+    for(const c of checks)c.checked=selected.has(+c.dataset.pick)
     const all=$("pickPage")
     all.disabled=!checks.length
     all.checked=!!checks.length&&checks.every(c=>c.checked)
@@ -135,7 +153,8 @@ export function mountTactics(pause, resume, gameFen, linked) {
     const c=e.target
     if(c.id!=="pickPage"&&!c.dataset.pick)return
     clearTimeout(clickTimer)
-    for(const id of c.dataset.pick?[+c.dataset.pick]:data.rows.map(r=>r.id))c.checked?picked.add(id):picked.delete(id)
+    const selected=q.category==="basket"?removal:picked
+    for(const id of c.dataset.pick?[+c.dataset.pick]:data.rows.map(r=>r.id))c.checked?selected.add(id):selected.delete(id)
     syncPicked()
   })
   let ws;
@@ -197,6 +216,23 @@ export function mountTactics(pause, resume, gameFen, linked) {
     '">' +
     (icon ? svg(icon) : label) +
     "</button>";
+  function editAnswer(row,closeSolver){
+    openEditor(row,gameFen,async id=>{
+      closeSolver()
+      if(id!==row.id){
+        if(picked.delete(row.id)) picked.add(id)
+        if(basket(ws).ids.includes(row.id) && confirm(t("已另存个人题。用新版替换当前题篮中的原题？","Personal copy saved. Replace the original in this basket?"))){
+          const copy=structuredClone(ws), set=basket(copy)
+          for(const key of ["ids","locks"])set[key]=set[key].map(x=>x===row.id?id:x)
+          try{await desk.tactics({op:"workspace",body:copy});ws=copy}
+          catch(e){alert(e.message)}
+        }
+        if(!basket(ws).ids.includes(id))q={category:"mine",number:String(id),page:0}
+      }
+      sel=id
+      return fetchRows()
+    },"solve-"+row.id)
+  }
   const current = () => data?.rows.find((r) => r.id === sel);
   async function fetchRows(toggle) {
     const req = ++serial;
@@ -469,7 +505,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
               cfg.cols +
               '"></label>'
             : "") +
-          '</div><div class="pickBar"><label><input id="pickPage" type="checkbox">'+t("全选本页","Select page")+'</label>'+button("addPicked",t("加入题篮","Add to basket"))+button("clearPicked",t("清空勾选","Clear selection"))+'</div><div id="puzzles">' +
+          '</div><div class="pickBar"><label><input id="pickPage" type="checkbox">'+t("全选本页","Select page")+'</label>'+button("addPicked",t("加入题篮","Add to basket"))+button("removePicked",t("移出题篮","Remove from basket"))+button("clearPicked",t("清空勾选","Clear selection"))+'</div><div id="puzzles">' +
           (data.total
             ? data.rows.map(card).join("")
             : '<div class="fault">' +
@@ -612,6 +648,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
           try {
             const result = await desk.moveTactics();
             if (result?.dir) {
+              clearSelection(); syncPicked();
               $("dbDir080").textContent = data.dir = result.dir;
               migrate.textContent = t(
                 "迁移完成 · 原件已保留",
@@ -708,7 +745,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
       b.classList.add("selected");
       drawDetail();
       clearTimeout(clickTimer);
-      const enter = () => solve(current(), () => fetchRows());
+      const enter = () => solve(current(), () => fetchRows(), editAnswer);
       if (cfg.reverse && e.detail === 1) clickTimer = setTimeout(enter, 320);
       if ((!cfg.reverse && e.detail === 2) || e.detail === 0) enter();
       return;
@@ -722,7 +759,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
         return materialDesk(() => {
           q = { category: "mine", page: 0, side: "", number: "" };
           fetchRows();
-        });
+        }, () => { clearSelection(); syncPicked() });
       case "create":
       case "edit":
         return openEditor(a === "edit" ? current() : null, gameFen, (id) => {
@@ -743,7 +780,21 @@ export function mountTactics(pause, resume, gameFen, linked) {
       case "sets":
       case "share":
         return tools(ws, q, current(), a, () => fetchRows());
-      case "clearPicked": picked.clear();return syncPicked()
+      case "clearPicked": (q.category==="basket"?removal:picked).clear();return syncPicked()
+      case "removePicked": {
+        const copy=structuredClone(ws), set=basket(copy)
+        const count=set.ids.filter(id=>removal.has(id)).length
+        if(!count || !confirm(t("从当前题篮移出 "+count+" 道题？题库原题和其他题篮不受影响。",
+          "Remove "+count+" puzzles from this basket only? The library and other baskets stay unchanged.")))return
+        set.ids=set.ids.filter(id=>!removal.has(id))
+        set.locks=set.locks.filter(id=>!removal.has(id))
+        root.inert=true
+        return desk.tactics({op:"workspace",body:copy}).then(()=>{
+          ws=copy; removal.clear()
+          toast(t("已移出 ","Removed ")+count)
+          return fetchRows()
+        }).catch(e=>alert(e.message)).finally(()=>root.inert=false)
+      }
       case "addPicked": {
         const set=basket(ws), prev=set.ids, ids=[...new Set([...prev,...picked])]
         const added=ids.length-prev.length, skipped=picked.size-added
@@ -767,7 +818,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
           .then(() => (q.category === "basket" ? fetchRows() : render()));
       }
       case "solve":
-        return solve(current(), () => fetchRows());
+        return solve(current(), () => fetchRows(), editAnswer);
       case "retry":
         return fetchRows();
       case "clear":
@@ -805,7 +856,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
         cfg.mode = a;
         if (a === "large") cfg.right = true;
         break;
-      case "care":return careCenter(()=>{ws=null;q={category:"all",page:0};fetchRows()});
+      case "care":return careCenter(()=>{clearSelection();sel=0;data=null;ws=null;q={category:"all",page:0};fetchRows()});
       case "config":
         return configure();
       default:
@@ -860,7 +911,8 @@ export function mountTactics(pause, resume, gameFen, linked) {
   function banks(source){
     if($("banks10")){if(source?.incoming)$("banks10").dispatchEvent(new Event("incomingBank"));return}
     switchTo(true)
-    return bankCenter(q,ws?basket(ws).ids:[],banks=>{
+    return bankCenter(q,ws?basket(ws).ids:[],(banks,mutated)=>{
+      if(mutated) clearSelection()
       q={category:"all",number:"",page:0,side:q.side||"",filter:q.filter,banks}
       fetchRows()
     },source)

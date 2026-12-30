@@ -138,7 +138,7 @@ export function lesson(row, index, opts = {}, custom = {}) {
             ? from + (step.san.startsWith("O-O-O") ? -2 : 2)
             : step.move.to;
         const text =
-          pos.fullmoves +
+          (pos.fullmoves - start.fullmoves + 1) +
           (pos.turn === "white" ? ". " : "... ") +
           notation(pos, step, to, style);
         const mover = pos.turn;
@@ -333,7 +333,8 @@ export function blocks(lessons, o) {
       line("prompt", q.prompt);
       for (const g of q.groups) {
         const moves = g.moves
-          .map((m) => (m.key ? "★ " : "") + m.text)
+          .map((m, i) => (m.key ? "★ " : "") +
+            (i ? m.text.replace(/^\d+\.\.\. /, "") : m.text))
           .join("  ");
         line(
           g.wrong ? "error" : "moves",

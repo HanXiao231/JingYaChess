@@ -71,3 +71,23 @@ test("Geometric coverage includes defenders and rotated coordinates", () => {
   assert.ok(last.attackers.includes(4));
   assert.match(figure(last, { orientation: "black" }), /#1864ac/);
 });
+test("Black-first handout starts at one even for an advanced game", () => {
+  const item = lesson(
+    {
+      fen: INITIAL_FEN.replace(" w ", " b ").replace("0 1", "0 42"),
+      answer: "e5 Nf3",
+    },
+    0,
+  );
+  assert.deepEqual(
+    item.questions[0].groups[0].moves.map((m) => m.text),
+    ["1... e5", "2. Nf3"],
+  );
+});
+test("Handout groups paired moves like a printed key", () => {
+  const item = lesson({ fen: INITIAL_FEN, answer: "e4 e5 Nf3 Nc6" }, 0);
+  const moves = blocks([item], { mode: "quick" }).find(
+    (x) => x.kind === "moves",
+  );
+  assert.match(moves.text, /1\. e4\s+e5\s+2\. Nf3\s+Nc6/);
+});

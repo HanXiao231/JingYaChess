@@ -13,6 +13,7 @@ export async function bankCenter(query, ids, apply, source) {
   let rows = [],
     pending,
     working = false,
+    mutated = false,
     changed = false,
     chosen = new Set(query.banks || []);
   const local = [
@@ -337,7 +338,7 @@ export async function bankCenter(query, ids, apply, source) {
         separate: !!get("#separate101")?.checked,
         id: rows[arg]?.id,
       });
-      changed = true;
+      mutated = changed = true;
       rows = await desk.bank("list");
       chosen = new Set(
         [...chosen].filter((id) => names().some((x) => x[0] === id)),
@@ -371,7 +372,7 @@ export async function bankCenter(query, ids, apply, source) {
   d.onclose = () => {
     desk.bank("discard");
     d.remove();
-    if (changed) apply([...chosen]);
+    if (changed) apply([...chosen], mutated);
   };
   d.addEventListener("incomingBank", () => run("import", { incoming: true }));
   d.ondrop = (e) => {

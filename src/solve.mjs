@@ -48,7 +48,7 @@ const menu = (id, items, v) =>
     .join("") +
   "</select>";
 import { boardDrag } from "./gestures.mjs";
-export function solve(row, updated) {
+export function solve(row, updated, editAnswer) {
   const doc = row.body
     ? JSON.parse(row.body)
     : { fen: row.fen, questions: [question()] };
@@ -150,6 +150,7 @@ export function solve(row, updated) {
       '</div><div id="result082" class="notice"></div><div class="bar081" id="ops082"></div><div id="route082"></div><div class="bar081">' +
       button("hint", t("逐级提示", "Hint")) +
       button("reveal", t("答案与解析", "Solution")) +
+      (editAnswer ? button("editAnswer", t("编辑答案","Edit answer")) : "") +
       button("undo", t("退一步", "Undo")) +
       '</div><div id="hints082"></div><details><summary>' +
       t("教师复核 · Stockfish 19", "Teacher review · Stockfish 19") +
@@ -504,6 +505,9 @@ export function solve(row, updated) {
         e.target.closest("[data-do]")?.dataset.do || ""
       ).split(":");
       switch (act) {
+        case "editAnswer":
+          clearTimeout(timer);
+          return editAnswer(row, () => d.close());
         case "close":
           return d.close();
         case "reset":

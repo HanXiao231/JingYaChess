@@ -48,6 +48,10 @@ export function playBoard(f, flipped, selected) {
 }
 export function openEditor(row, getGame, saved, draftId = "new") {
   const from = row?.body ? JSON.parse(row.body) : null;
+  if (from && row.category !== "mine") {
+    delete from.id;
+    delete from.rev;
+  }
   let doc = from || {
     fen: row?.fen || getGame(),
     title: "",

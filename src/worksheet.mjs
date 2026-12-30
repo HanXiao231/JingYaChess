@@ -44,17 +44,21 @@ function bounded(x, min, max, integer = false) {
   return x;
 }
 // Keep only printable fields. Never pass the source record to an exporter.
-function branches(n) {
+function numbered(san, ply, resume = false) {
+  const number = Math.floor(ply / 2) + 1;
+  return (ply % 2 === 0 ? number + ". " : resume ? number + "... " : "") + san;
+}
+function branches(n, ply, resume = true) {
   const [main, ...alts] = (n?.children || []).filter(
     (x) => x.correct !== false,
   );
   if (!main) return "";
   return [
-    main.san,
+    numbered(main.san, ply, resume),
     ...alts.map(
-      (x) => "(" + [x.san, branches(x)].filter(Boolean).join(" ") + ")",
+      (x) => "(" + [numbered(x.san, ply, true), branches(x, ply + 1, false)].filter(Boolean).join(" ") + ")",
     ),
-    branches(main),
+    branches(main, ply + 1, !!alts.length),
   ]
     .filter(Boolean)
     .join(" ");
@@ -69,8 +73,9 @@ export function printable(row, { teacher = false, english = false } = {}) {
   };
   if (teacher)
     item.answers = qs.length
-      ? qs.map((q) => branches(q.root))
-      : [row.answer || ""];
+      ? qs.map((q) => branches(q.root, Number(item.black)))
+      : [(row.answer || "").trim().split(/\s+/).filter(Boolean)
+          .map((san,i)=>numbered(san,i+Number(item.black),i===0)).join(" ")];
   return item;
 }
 export function layout(total, opts = {}) {

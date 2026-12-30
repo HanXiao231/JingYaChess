@@ -85,6 +85,53 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
     db.close();
     throw e;
   }
+  // The personal ID range ends where supplemental puzzles start. Old
+  // workspaces can still contain IDs from a previous version's undo.
+  function lastPersonalId() {
+    const last = db.prepare("SELECT body FROM workspace WHERE name='personalHighWater'").get();
+    const initial = last ? Number(last.body) : db.prepare(
+      "SELECT coalesce(max(j.atom),1000000) n FROM workspace w,json_tree(w.body) j WHERE w.name='teacher' AND j.type='integer' AND j.atom BETWEEN 1000001 AND 9999999"
+    ).get().n;
+    return Math.max(initial, db.prepare("SELECT coalesce(max(id),1000000) n FROM personal").get().n);
+  }
+  function allocateId() {
+    const id = lastPersonalId() + 1;
+    if (!Number.isSafeInteger(id) || id >= 10000000) throw Error("Personal puzzle ID limit");
+    db.prepare("INSERT OR REPLACE INTO workspace VALUES ('personalHighWater',?)").run(String(id));
+    return id;
+  }
+  // One position key for both review and transaction-time validation.
+  function scanPlan(rows, core) {
+    const seen = new Map();
+    function group(item) {
+      const key = JSON.stringify([item.fen.split(" ").slice(0,4), item.questions?.[0]?.zh || ""]);
+      if (!seen.has(key)) seen.set(key, new Map());
+      return seen.get(key);
+    }
+    for (const {body} of db.prepare("SELECT body FROM personal ORDER BY id").iterate()) {
+      const item = JSON.parse(body);
+      const matches = group(item);
+      if (!matches.has(item.answer)) matches.set(item.answer, item);
+    }
+    return rows.map((r, batch) => {
+      const q = core.question();
+      if (!r.answer?.trim()) throw Error("Missing answer");
+      core.insertLine(r.fen, q.root, [], r.answer);
+      const item = core.makeRecord({
+        fen:r.fen, title:r.title || "#" + r.number, number:r.number,
+        tags:r.tags || "", source:r.source, page:String(r.page), questions:[q]
+      });
+      item.questions[0].zh = r.title || "";
+      const matches = group(item);
+      const prev = matches.get(item.answer) || matches.values().next().value;
+      const prior = prev ? {
+        id:prev.id, rev:prev.rev, batch:prev.batch, same:prev.answer === item.answer,
+        answer:prev.answer, tags:prev.tags
+      } : null;
+      if (!matches.has(item.answer)) matches.set(item.answer, {...item, batch});
+      return {item, prior};
+    });
+  }
   return {
     banks: require("./bank-db.cjs").manager(db),
     copy: (dest) => db.prepare("VACUUM main INTO ?").run(dest),
@@ -92,11 +139,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
     save(item) {
       db.exec("SAVEPOINT puzzleEdit");
       try {
-        const id =
-          item.id ??
-          db
-            .prepare("SELECT coalesce(max(id),1000000)+1 id FROM personal")
-            .get().id;
+        const id = item.id ?? allocateId();
         const prev = db.prepare("SELECT * FROM personal WHERE id=?").get(id);
         if (item.id != null && (!prev || prev.rev !== item.rev))
           throw Error("Version conflict");
@@ -307,57 +350,36 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
-    scanCheck(rows,core){
-      const seen=new Map()
-      for(const {body} of db.prepare("SELECT body FROM personal").iterate()){
-        const item=JSON.parse(body)
-        const key=item.fen.split(" ").slice(0,4).join(" ")
-        if(!seen.has(key))seen.set(key,[])
-        seen.get(key).push(item)
-      }
-      return rows.map(r=>{
-        const q=core.question()
-        core.insertLine(r.fen,q.root,[],r.answer)
-        const item=core.makeRecord({fen:r.fen,questions:[q]})
-        const key=item.fen.split(" ").slice(0,4).join(" ")
-        const group=seen.get(key)||[]
-        const same=group.filter(x=>(x.questions?.[0]?.zh||"")===(r.title||""))
-        const prior=same.find(x=>x.answer===item.answer)||same[0]
-        return prior?{id:prior.id,rev:prior.rev,same:prior.answer===item.answer,answer:prior.answer,tags:prior.tags}:null
-      })
+    scanCheck(rows, core) {
+      return scanPlan(rows, core).map(x => x.prior);
     },
     scanBatch(rows, core, details=false) {
       const states=[];
       db.exec("BEGIN IMMEDIATE");
       try {
-        const added = [],
-          seen = db.prepare(
-            "SELECT 1 FROM personal WHERE json_extract(body,'$.fen')=? AND json_extract(body,'$.answer')=? AND coalesce(json_extract(body,'$.questions[0].zh'),'')=?",
-          );
-        for (const r of rows) {
-          const q = core.question();
-          if (!r.answer?.trim()) throw Error("Missing answer");
-          core.insertLine(r.fen, q.root, [], r.answer);
-          const item = core.makeRecord({
-            fen: r.fen,
-            title: r.title || "#" + r.number,
-            number: r.number,
-            tags: r.tags || "",
-            source: r.source,
-            page: String(r.page),
-            questions: [q],
-          });
-          item.questions[0].zh=r.title||""
-          const exists=!!seen.get(item.fen,item.answer,r.title||"")
-          if(r.choice==="skip"||r.choice==="defer"){states.push(false);continue}
-          if(r.choice==="merge"){
-            const prior=JSON.parse(db.prepare("SELECT body FROM personal WHERE id=?").get(r.prior.id).body)
-            if(prior.rev!==r.prior.rev||prior.answer!==item.answer||prior.fen.split(" ").slice(0,4).join(" ")!==item.fen.split(" ").slice(0,4).join(" "))throw Error("Version conflict")
-            item.tags=[...new Set([prior.tags,item.tags].filter(Boolean).join(" ").split(/\s+/))].join(" ")
+        const added = [];
+        const plan = scanPlan(rows, core);
+        for (const [i,{item,prior}] of plan.entries()) {
+          const r = rows[i];
+          if (r.choice === "skip" || r.choice === "defer") {
+            states.push(false);
+            continue;
           }
-          const skip=exists&&!["keep","merge"].includes(r.choice)
-          states.push(!skip)
-          if(skip)continue;
+          const explicit = ["keep","merge"].includes(r.choice);
+          if (explicit && (!prior || !r.prior ||
+              ["id","rev","batch","answer","tags","same"].some(k => prior[k] !== r.prior[k])))
+            throw Error("匹配结果已变化，请重新核对 / Review matches again");
+          if (prior && !explicit) {
+            if (!prior.same || (prior.tags || "") !== (item.tags || ""))
+              throw Error("请先核对同局同问 / Review matching questions");
+            states.push(false);
+            continue;
+          }
+          if (r.choice === "merge") {
+            if (!prior.same) throw Error("Different answers");
+            item.tags = [...new Set([prior.tags,item.tags].filter(Boolean).join(" ").split(/\s+/))].join(" ");
+          }
+          states.push(true);
           added.push(this.save(item));
         }
         if (added.length)
@@ -371,18 +393,22 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
-    undoScan() {
+    undoScan(courseIds = []) {
       db.exec("BEGIN IMMEDIATE");
       try {
         const ids = JSON.parse(
           db.prepare("SELECT body FROM workspace WHERE name='lastScan'").get()
             ?.body || "[]",
         );
-        const linked = new Set(
-          (this.workspace()?.sets || []).flatMap((s) => s.ids),
-        );
+        const ws = this.workspace() || {};
+        const linked = new Set([...courseIds, ...[...(ws.sets || []), ...(ws.directories || [])]
+          .flatMap(s => [...(s.ids || []), ...(s.locks || [])])].map(Number));
+        // Preserve the tail even when undoing a batch saved before 1.7.1.
+        if (ids.length) db.prepare(
+          "INSERT OR REPLACE INTO workspace VALUES ('personalHighWater',?)"
+        ).run(String(lastPersonalId()));
         const remove = db.prepare(
-          "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM bank_members WHERE puzzle=?1) AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1)",
+          "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM bank_members WHERE puzzle=?1) AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM revisions WHERE id=?1)",
         );
         let count = 0;
         for (const id of ids)
@@ -1239,7 +1265,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       if(q.op==="scanCheck")return catalog.scanCheck(q.rows,require("./puzzle-core.cjs"))
       if (q.op === "scanBatch")
         return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"), q.details);
-      if (q.op === "undoScan") return catalog.undoScan();
+      if (q.op === "undoScan") return catalog.undoScan(q.courseIds);
       if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
       if (q.op === "undo") return catalog.undo();
       if (q.op === "workspace") return catalog.workspace(q.body);
