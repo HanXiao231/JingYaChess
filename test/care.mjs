@@ -5,7 +5,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { unzipSync, strFromU8 } from "fflate";
 const dir = fs.mkdtempSync(path.resolve(".build/care-"));
-const exe = path.resolve("release/静雅棋境-1.7.1/静雅棋境.exe");
+const exe = path.resolve("release/静雅棋境-1.8.0/静雅棋境.exe");
 const errors = [];
 const start = performance.now();
 const app = await _electron.launch({

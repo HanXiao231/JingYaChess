@@ -1011,3 +1011,5 @@ dialog.studio {
 #tactics .pickCard:has(input:checked) .puzzle{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card))}
 #tactics .pickBar [data-act=addPicked]:enabled{background:var(--accent);color:#10241c;font-weight:600}
 #tactics:is(.large,.list) .pickCard .puzzle{padding-right:36px}
+#review091 .active180{outline:3px solid #14b8a6;outline-offset:-4px;box-shadow:inset 0 0 0 2px #ea842d}
+#confidence180{line-height:1.4;overflow-wrap:anywhere;color:var(--text)}

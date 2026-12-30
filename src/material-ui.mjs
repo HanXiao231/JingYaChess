@@ -1,4 +1,13 @@
-import { pairAnswers, pageRange, scaled, report } from "./scan-review.mjs";
+import {
+  invalidateReview,
+  needsReview,
+  sourceSquare,
+  undoReview,
+  pairAnswers,
+  pageRange,
+  scaled,
+  report,
+} from "./scan-review.mjs";
 import {
   templates,
   scanFiles,
@@ -71,8 +80,9 @@ async function checkConflicts(rows) {
         return (
           "<p>#" +
           esc(r.number) +
-          (m.batch == null ? t(" · 已有题库", " · Library") :
-            t(" · 本批第 ", " · Batch row ") + (m.batch + 1) + t(" 题", "")) +
+          (m.batch == null
+            ? t(" · 已有题库", " · Library")
+            : t(" · 本批第 ", " · Batch row ") + (m.batch + 1) + t(" 题", "")) +
           " · " +
           esc(m.answer) +
           " → " +
@@ -183,6 +193,11 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
     persist = await store();
     state = (await persist()) || state;
     await templates();
+    for (const page of state.pages)
+      for (const r of page.rows) {
+        r.uncertain ??= [];
+        if ((r.checked || r.reviewed) && problem(r)) invalidateReview(r);
+      }
   } catch (e) {
     msg(e.message);
   }
@@ -209,6 +224,29 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
     const r = row();
     if (!r) return;
     const m = problem(r);
+    const weak = r.uncertain || [];
+    get("#confidence180").textContent = [
+      r.score ? t("样式匹配 ", "Style match ") + r.score : "",
+      parseFloat(r.score) < 75 ? t("匹配较弱", "Weak match") : "",
+      r.hatch ? t("斜纹图", "Hatched print") : "",
+      weak.length
+        ? t("橙框 ", "Orange squares ") +
+          weak.length +
+          " · " +
+          weak
+            .slice(0, 8)
+            .map((i) => sourceSquare(i, r.flip))
+            .join(" ")
+        : "",
+      r.reviewed ? t("已逐题核对", "Reviewed individually") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const verify = get("[data-do=verifyCell]");
+    verify.hidden = !weak.length;
+    if (weak.length)
+      verify.textContent =
+        t("确认格子 ", "Verify square ") + sourceSquare(weak[0], r.flip);
     get("#valid091").textContent =
       m || t("答案可合法重放，仍请核对原图", "Line legal. Check the original.");
     get("#valid091").className = m ? "bad091" : "ok091";
@@ -218,11 +256,12 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
       codes(r);
       target.innerHTML = playBoard(r.fen, r.flip);
       Array.from(target.querySelectorAll("[data-index]")).forEach((el, i) => {
-        if (r.uncertain.includes(i)) el.classList.add("weak091");
+        if (weak.includes(i)) el.classList.add("weak091");
+        if (i === weak[0]) el.classList.add("active180");
       });
     } catch {}
     get("#confirm091").disabled = !!m;
-    if (m) r.checked = false;
+    if (m && (r.checked || r.reviewed)) invalidateReview(r);
     get("#confirm091").checked = !!r.checked;
     count();
   }
@@ -248,11 +287,11 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
       img.parentElement.append(b);
     }
   }
-  function render() {
+  function refreshIndex() {
     const p = current(),
-      r = row(),
-      n = ++epoch;
-    placing = false;
+      r = row();
+    const sidebar = get("#pages091"),
+      top = sidebar.scrollTop;
     get("#pages091").innerHTML =
       '<div class="bar081">' +
       button(
@@ -278,12 +317,11 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
             "<div>" +
             page.rows
               .map((a, j) =>
-                mask && a.checked
+                mask && (page.skip || !needsReview(a))
                   ? ""
                   : button(
                       "jump:" + i + ":" + j,
-                      (a.checked ? "✓ " : a.answer ? "" : "? ") +
-                        esc(a.number || j + 1),
+                      (needsReview(a) ? "⚠ " : "✓ ") + esc(a.number || j + 1),
                       a === r ? "chosen" : "",
                     ),
               )
@@ -304,6 +342,14 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
           button("earlier", t("本题前移", "Move earlier")) +
           button("later", t("本题后移", "Move later"))
         : "");
+    sidebar.scrollTop = top;
+  }
+  function render() {
+    const p = current(),
+      r = row(),
+      n = ++epoch;
+    placing = false;
+    refreshIndex();
     if (!p) {
       get("#image091").innerHTML =
         "<h2>" +
@@ -361,7 +407,9 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
           "选子后点格修改，橙框请核对",
           "Pick then click. Check orange squares.",
         ) +
-        "</small></div>" +
+        '</small></div><div class="bar081"><small id="confidence180"></small>' +
+        button("verifyCell", t("确认格子", "Verify square")) +
+        "</div>" +
         (p.skip
           ? t("此页不入库", "Page excluded")
           : r.ambiguous && !r.answer
@@ -398,16 +446,22 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
   }
   function navigate(delta) {
     const list = all(),
-      a = list[list.indexOf(row()) + delta];
+      index = list.indexOf(row());
+    const candidates =
+      delta > 0 ? list.slice(index + 1) : list.slice(0, index).reverse();
+    const a = mask
+      ? candidates.find(needsReview) || list.find(needsReview)
+      : candidates[0];
     if (!a) return;
     state.p = state.pages.findIndex((p) => p.rows.includes(a));
     state.r = current().rows.indexOf(a);
   }
   function revise(r) {
     r.edited = true;
-    delete r.outcome;
-    r.checked = false;
+    invalidateReview(r);
+    get("#side091").value = r.fen.split(" ")[1] || "w";
     showBoard();
+    refreshIndex();
     later();
   }
   d.oninput = (e) => {
@@ -424,8 +478,9 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
       revise(r);
     }
     if (e.target.id === "confirm091") {
-      r.checked = e.target.checked;
-      count();
+      r.reviewed = r.checked = e.target.checked;
+      r.deferred = false;
+      render();
       later();
     }
   };
@@ -507,8 +562,27 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
     render();
     later();
   };
+  const queue = [];
+  let importing = false;
   async function start(files) {
-    if (busy) return;
+    if (importing) {
+      queue.push([...files]);
+      return;
+    }
+    if (busy)
+      return msg(
+        t("请在当前操作完成后再添加", "Wait for the current operation"),
+      );
+    importing = true;
+    try {
+      await readFiles(files);
+      while (queue.length && !stop) await readFiles(queue.shift());
+    } finally {
+      importing = false;
+      queue.length = 0;
+    }
+  }
+  async function readFiles(files) {
     const input = [...files].filter((f) =>
       /\.(pdf|docx|pptx|zip|png|jpe?g|webp|bmp)$/i.test(f.name),
     );
@@ -601,6 +675,7 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
           return get("#" + k + "091").click();
         case "risk":
           mask = !mask;
+          if (mask && (!r || p.skip || !needsReview(r))) navigate(1);
           break;
         case "page":
           state.p = +i;
@@ -743,6 +818,15 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
           state.r = 0;
           break;
         }
+        case "verifyCell":
+          if (r.uncertain?.length) {
+            r.uncertain.shift();
+            r.edited = true;
+            showBoard();
+            refreshIndex();
+            later();
+          }
+          return;
         case "flip":
           r.fen =
             r.fen.split(" ")[0].split("").reverse().join("") +
@@ -750,14 +834,15 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
             r.fen.split(" ").slice(1).join(" ");
           r.flip = !r.flip;
           r.edited = true;
-          r.checked = false;
+          invalidateReview(r);
           break;
         case "prev":
           navigate(-1);
           break;
         case "review":
           if (problem(r)) return msg(problem(r));
-          r.checked = true;
+          r.reviewed = r.checked = true;
+          r.deferred = false;
           navigate(1);
           break;
         case "next":
@@ -805,7 +890,14 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
             );
           if (!selected.length)
             return msg(t("请勾选已核对的题", "Review a puzzle first"));
-          if (!(await checkConflicts(selected))) return;
+          busy = true;
+          let reviewed;
+          try {
+            reviewed = await checkConflicts(selected);
+          } finally {
+            busy = false;
+          }
+          if (!reviewed) return;
           if (
             !confirm(
               t("确认存入个人题库？ ", "Import into personal library? ") +
@@ -813,23 +905,43 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
             )
           )
             return;
+          const chosen = all().filter((x) => x.checked && !problem(x));
+          const pending = chosen.filter(needsReview).length;
+          if (
+            pending &&
+            !confirm(
+              t(
+                "仍有 " + pending + " 道题待核。已逐一对照原图，确认入库？",
+                "Check " +
+                  pending +
+                  " flagged puzzles against the originals. Confirm import?",
+              ),
+            )
+          )
+            return;
+          busy = true;
+          get(".work091").inert = true;
           const result = await desk.tactics({
             op: "scanBatch",
             rows: selected,
             details: true,
           });
           const ids = result.added;
-          all()
-            .filter((x) => x.checked && !problem(x))
-            .forEach(
-              (x, i) =>
-                (x.outcome = result.states[i]
-                  ? t("新增", "Added")
-                  : selected[i].choice === "defer"
-                    ? t("待处理", "Deferred")
-                    : t("跳过", "Skipped")),
-            );
+          let inserted = 0;
+          chosen.forEach((x, i) => {
+            x.deferred = selected[i].choice === "defer";
+            x.reviewed = !x.deferred;
+            if (result.states[i]) x.importId = ids[inserted++];
+            x.outcome = result.states[i]
+              ? t("新增", "Added")
+              : x.deferred
+                ? t("待处理", "Deferred")
+                : t("跳过", "Skipped");
+          });
           changed = true;
+          busy = false;
+          get(".work091").inert = false;
+          render();
           await save();
           return msg(
             t("新增 / 跳过　", "Added / skipped  ") +
@@ -848,9 +960,21 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
             )
           )
             return;
-          const courseIds = JSON.parse(localStorage.jyCourses094 || '{"courses":[]}')
-            .courses.flatMap(c => c.units.flatMap(u => u.sets.flat()));
-          const result = await desk.tactics({ op: "undoScan", courseIds });
+          const courseIds = JSON.parse(
+            localStorage.jyCourses094 || '{"courses":[]}',
+          ).courses.flatMap((c) => c.units.flatMap((u) => u.sets.flat()));
+          busy = true;
+          get(".work091").inert = true;
+          const result = await desk.tactics({
+            op: "undoScan",
+            courseIds,
+            details: true,
+          });
+          undoReview(state.pages, result.removedIds);
+          busy = false;
+          get(".work091").inert = false;
+          render();
+          await save();
           if (result.removed) onRemoved();
           changed = true;
           return msg(
@@ -875,7 +999,9 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
                         "#" +
                         x.number +
                         " " +
-                        (problem(x) || "✓") +
+                        (problem(x) ||
+                          x.outcome ||
+                          (needsReview(x) ? t("待核", "Pending") : "✓")) +
                         " · " +
                         x.uncertain.length +
                         t(" 格待核", " uncertain"),
@@ -914,6 +1040,7 @@ export async function materialDesk(refresh, onRemoved = () => {}) {
       later();
     } catch (err) {
       busy = false;
+      get(".work091").inert = false;
       msg(err.message);
     }
   };

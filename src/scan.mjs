@@ -1,5 +1,5 @@
 import {tr} from "./language.mjs";
-import { printed, smooth } from "./printboard.mjs";
+import { printed, smooth, printCells } from "./printboard.mjs";
 import { match, profile, valid, augment } from "./profiles.mjs";
 import { symbols } from "./symbols.mjs";
 import { $, dialog, toast, btn, el } from "./ui.mjs";
@@ -196,14 +196,7 @@ export function scanner(api) {
         label = (mode === "auto" ? "自动 · " : "指定 · ") + result.name;
         if (result.score < 0.75) label += " · 匹配较弱";
       }
-      if(print&&!learning&&mode==="auto"){
-        cells=cells.map((c,i)=>{
-          if(!c.code||c.checked)return c
-          const sample=tile(sourceImage,box,i).result
-          const core=sample.filter((_,j)=>j%24>=5&&j%24<19&&j>=120&&j<456)
-          return Math.max(...core)-Math.min(...core)<52?{code:"",uncertain:true}:c
-        })
-      }
+      if(print&&!learning&&mode==="auto") cells=printCells(image,sourceImage,box,cells)
       if (keep) {
         old.forEach((c, i) => {
           if (c.checked) cells[i] = c;

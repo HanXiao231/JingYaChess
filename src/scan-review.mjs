@@ -35,12 +35,46 @@ export function scaled(box, w, h, width, height) {
     size: Math.min(width - x, height - y, Math.round((box.size * width) / w)),
   };
 }
+export function invalidateReview(row) {
+  row.checked = false;
+  row.reviewed = false;
+  delete row.outcome;
+  delete row.importId;
+  delete row.deferred;
+}
+export function needsReview(row) {
+  if (row.deferred || (row.ambiguous && !row.answer) || !row.answer?.trim())
+    return true;
+  if (row.reviewed) return false;
+  return (
+    !row.checked ||
+    !!row.uncertain?.length ||
+    !!row.hatch ||
+    parseFloat(row.score) < 75
+  );
+}
+export function undoReview(pages, removed) {
+  const ids = new Set(removed);
+  for (const page of pages)
+    for (const row of page.rows)
+      if (
+        ids.has(row.importId) ||
+        (ids.size &&
+          row.importId == null &&
+          ["Added", "新增"].includes(row.outcome))
+      )
+        invalidateReview(row);
+}
+export function sourceSquare(i, flip) {
+  const n = flip ? 63 - i : i;
+  return "abcdefgh"[n % 8] + (8 - (n >> 3));
+}
 export function report(pages, problem, en) {
   const t = (a, b) => (en ? b : a);
   const lines = [
     t(
-      "页\t题号\t状态\t疑格数\t样式匹配度\t已修改\t原因",
-      "Page\tNo.\tStatus\tUncertain squares\tStyle match\tEdited\tReason",
+      "原页码\t队列序号\t题号\t状态\t疑格数\t样式匹配度\t已修改\t原因",
+      "Source page\tQueue\tNo.\tStatus\tUncertain squares\tStyle match\tEdited\tReason",
     ),
   ];
   pages.forEach((p, i) => {
@@ -50,19 +84,25 @@ export function report(pages, problem, en) {
         : !r
           ? t("无棋盘", "No board")
           : r.outcome ||
-            (r.checked ? t("已核", "Reviewed") : t("待核", "Pending"));
+            (needsReview(r) ? t("待核", "Pending") : t("已核", "Reviewed"));
       lines.push(
         [
+          p.page ?? i + 1,
           i + 1,
           r?.number || "-",
           state,
-          r?.uncertain.length ?? "-",
+          r?.uncertain?.length ?? "-",
           r?.score ?? "-",
           r?.edited ? "✓" : "-",
           r
             ? r.ambiguous && !r.answer
               ? t("重号或多解待核", "Ambiguous key")
-              : problem(r)
+              : problem(r) ||
+                (needsReview(r)
+                  ? (r.uncertain || [])
+                      .map((i) => sourceSquare(i, r.flip))
+                      .join(" ")
+                  : "")
             : "",
         ]
           .map((x) =>

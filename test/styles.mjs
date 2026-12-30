@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const dir = fs.mkdtempSync(path.resolve(".build/styles-"));
 const app = await electron.launch({
   executablePath: path.resolve(
-    process.env.CHESS_EXE || "release/静雅棋境-1.7.1/静雅棋境.exe",
+    process.env.CHESS_EXE || "release/静雅棋境-1.8.0/静雅棋境.exe",
   ),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
@@ -45,7 +45,7 @@ try {
       await p.textContent("#scanCount"),
       crop,
     );
-    if (errors && !/book-|hard1|fen2image|reddit/.test(file)) failed.push(file);
+    if (errors && !/hard1|reddit/.test(file)) failed.push(file);
   }
   assert.deepEqual(failed, []);
 } finally {

@@ -393,7 +393,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
-    undoScan(courseIds = []) {
+    undoScan(courseIds = [], details = false) {
       db.exec("BEGIN IMMEDIATE");
       try {
         const ids = JSON.parse(
@@ -410,11 +410,12 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         const remove = db.prepare(
           "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM bank_members WHERE puzzle=?1) AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM revisions WHERE id=?1)",
         );
-        let count = 0;
+        const removedIds = [];
         for (const id of ids)
-          if (!linked.has(id)) count += remove.run({ 1: id }).changes;
+          if (!linked.has(id) && remove.run({ 1: id }).changes) removedIds.push(id);
+        const count = removedIds.length;
         db.exec("DELETE FROM workspace WHERE name='lastScan';COMMIT");
-        return { removed: count, kept: ids.length - count };
+        return { removed: count, kept: ids.length - count, ...(details ? {removedIds} : {}) };
       } catch (e) {
         db.exec("ROLLBACK");
         throw e;
@@ -1265,7 +1266,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       if(q.op==="scanCheck")return catalog.scanCheck(q.rows,require("./puzzle-core.cjs"))
       if (q.op === "scanBatch")
         return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"), q.details);
-      if (q.op === "undoScan") return catalog.undoScan(q.courseIds);
+      if (q.op === "undoScan") return catalog.undoScan(q.courseIds,q.details);
       if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
       if (q.op === "undo") return catalog.undo();
       if (q.op === "workspace") return catalog.workspace(q.body);

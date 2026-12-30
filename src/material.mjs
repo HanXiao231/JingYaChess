@@ -2,6 +2,7 @@ import { pairAnswers } from "./scan-review.mjs";
 // Document decoding is local. A detected page is only a proposal until reviewed.
 import { unzipSync } from "fflate";
 import { pdfTask } from "./template.mjs";
+import { printed, smooth, printCells } from "./printboard.mjs";
 import { locate } from "./locate.mjs";
 import { loadTemplates, recognize, arrangement } from "./recognize.mjs";
 import { match, valid } from "./profiles.mjs";
@@ -66,8 +67,8 @@ export function boxes(canvas) {
     );
     if (r.score >= 0.32)
       out.push({
-        x: Math.round(r.x + x),
-        y: Math.round(r.y + y),
+        x: r.x + x,
+        y: r.y + y,
         size: Math.round(r.size),
         score: r.score,
       });
@@ -152,15 +153,33 @@ export function readKey(lines, keys) {
 export function readBoard(canvas, box, header = {}, answer = "") {
   const ctx = canvas.getContext("2d");
   const { x, y, size } = box;
-  const image = ctx.getImageData(x, y, size, size);
+  let image = ctx.getImageData(Math.round(x), Math.round(y), size, size);
   const local = { x: 0, y: 0, size };
-  const base = recognize(image, local, models.base);
-  const best = match(image, local, base, models.styles);
+  const hatch = printed(image, local);
+  if (hatch) {
+    // Preserve subpixel frame offsets and enough context to smooth the edges.
+    const pad = Math.ceil(size / 160) + 1;
+    const l = Math.max(0, Math.floor(x) - pad),
+      t = Math.max(0, Math.floor(y) - pad);
+    image = ctx.getImageData(
+      l,
+      t,
+      Math.min(canvas.width - l, size + 2 * pad + 1),
+      Math.min(canvas.height - t, size + 2 * pad + 1),
+    );
+    local.x = x - l;
+    local.y = y - t;
+  }
+  const source = hatch ? smooth(image, local) : image;
+  const base = recognize(source, local, models.base);
+  const best = match(source, local, base, models.styles);
+  if (hatch) best.cells = printCells(image, source, local, best.cells);
   function row(cells, flip) {
     const fen =
       arrangement(cells, flip) + " " + (header.side || "w") + " - - 0 1";
     return {
       ...header,
+      hatch,
       score: best.score >= 0 ? Math.round(100 * best.score) + "%" : null,
       box,
       fen,
@@ -169,16 +188,16 @@ export function readBoard(canvas, box, header = {}, answer = "") {
       uncertain: cells.flatMap((c, i) => (c.uncertain ? [i] : [])),
     };
   }
-  const geometry = shapes(image);
+  const geometry = !hatch && shapes(image);
   const cells =
     geometry &&
     geometry.filter((c) => c.code === "K").length === 1 &&
     geometry.filter((c) => c.code === "k").length === 1
       ? geometry
       : best.cells;
-  const flip =
-    cells.findIndex((c) => c.code === "K") <
-    cells.findIndex((c) => c.code === "k");
+  const white = cells.findIndex((c) => c.code === "K"),
+    black = cells.findIndex((c) => c.code === "k");
+  const flip = white >= 0 && black >= 0 && white < black;
   const initial = row(cells, flip);
   if (answer) {
     for (const candidate of [
