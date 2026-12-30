@@ -82,11 +82,12 @@ class Engine {
       )
     )
       throw Error("无效的分析局面");
+    const limit=module.exports.limits?.()||{threads,hash};
     this.pending = {
       id: job.id,
       position: job.position,
-      threads: clamp(job.threads, 1, threads),
-      hash: clamp(job.hash, 16, hash),
+      threads: clamp(job.threads, 1, Math.min(threads,limit.threads)),
+      hash: clamp(job.hash, 16, Math.min(hash,limit.hash)),
       multi: clamp(job.multi, 1, 8),
       depth: clamp(job.depth, 1, 40),
       ms: clamp(job.ms, 100, 120000),
@@ -154,6 +155,7 @@ function attach(win, app, ipc, dialog) {
   const engine = new Engine(builtIn, (event) => {
     if (!win.isDestroyed()) win.webContents.send("engine-info", event);
   });
+  module.exports.halt=()=>engine.stop();
   ipc.handle("engine", async (_, action, job) => {
     if (action === "start") return engine.request(job);
     if (action === "stop") return engine.stop();

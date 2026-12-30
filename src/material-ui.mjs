@@ -11,7 +11,7 @@ import { parseBoardFen } from "chessops/fen";
 import { arrangement } from "./recognize.mjs";
 import { isEnglish } from "./language.mjs";
 
-async function store() {
+export async function store(single=false) {
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open("JingYaScan", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("work");
@@ -23,7 +23,7 @@ async function store() {
       const tx = db.transaction("work", value ? "readwrite" : "readonly"),
         s = tx.objectStore("work");
       const request = value ? s.put(value, "current") : s.get("current");
-      tx.oncomplete = () => resolve(request.result);
+      tx.oncomplete = () => {if(single)db.close();resolve(request.result)};
       tx.onabort = () => reject(tx.error);
     });
 }

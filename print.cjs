@@ -5,7 +5,21 @@ const fs = require("node:fs/promises"),
 module.exports = (ipc) =>
   ipc.handle("save-sheet", async (event, { html, format, teacher, bytes }) => {
     if (
-      !["pdf", "html", "docx", "svg", "png", "jpg"].includes(format) ||
+      ![
+        "pdf",
+        "html",
+        "docx",
+        "svg",
+        "png",
+        "jpg",
+        "csv",
+        "xlsx",
+        "txt",
+        "fen",
+        "pgn",
+        "jyws",
+        "zip",
+      ].includes(format) ||
       typeof html !== "string" ||
       html.length > 64e6
     )
@@ -25,6 +39,15 @@ module.exports = (ipc) =>
       "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'\">" +
       html;
     let out = content;
+    if (["csv", "xlsx", "txt", "fen", "pgn", "jyws", "zip"].includes(format)) {
+      if (
+        !(bytes instanceof Uint8Array) ||
+        bytes.length > 64e6 ||
+        (format === "jyws" && !teacher)
+      )
+        throw Error("Invalid data");
+      out = bytes;
+    }
     if (["svg", "png", "jpg"].includes(format)) {
       if (!(bytes instanceof Uint8Array) || bytes.length > 64e6)
         throw Error("Invalid image");

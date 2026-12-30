@@ -1,3 +1,5 @@
+import {bankCenter} from "./bank.mjs";
+import {careCenter} from "./care.mjs";
 import { forge } from "./forge.mjs";
 import { practice } from "./practice.mjs";
 import { lecture } from "./lecture.mjs";
@@ -66,6 +68,7 @@ export function diagram(row, flip = false) {
   );
 }
 const folderNames = {
+  shared:["共享题库","Shared bank"],
   basket: ["当前题篮", "Current basket"],
   starter: ["启蒙", "Beginner"],
   mates: ["杀棋", "Checkmate"],
@@ -174,6 +177,11 @@ export function mountTactics(pause, resume, gameFen) {
   const current = () => data?.rows.find((r) => r.id === sel);
   async function fetchRows(toggle) {
     const req = ++serial;
+    const stop=document.createElement("button")
+    stop.textContent=t("取消检索","Cancel search")
+    stop.style="position:fixed;right:24px;bottom:30px;z-index:50"
+    stop.onclick=()=>desk.care("cancelSearch")
+    const timer=setTimeout(()=>root.append(stop),500)
     try {
       ws ??= (await desk.tactics({ op: "workspace" })) || emptyWorkspace();
       for (const p of ws.presets)
@@ -182,9 +190,10 @@ export function mountTactics(pause, resume, gameFen) {
       let result = await desk.tactics({
         ...q,
         ids: q.category === "basket" ? basket(ws).ids : [],
-        toggle,
+        toggle,browse:true,
       });
       if (req !== serial) return;
+      if(result.cancelled){if(data){q=JSON.parse(localStorage.getItem("tactics-filter")||"{}");render()}else root.innerHTML=button("retry",t("重试","Retry"));return}
       data = result;
       q.page = data.page;
       if (!current()) sel = data.rows[0]?.id || 0;
@@ -199,9 +208,10 @@ export function mountTactics(pause, resume, gameFen) {
             "题库无法打开。请检查 starter.sqlite 和本地数据目录权限。",
             "Cannot open the library. Check starter.sqlite and local data permissions.",
           ) +
+          button("care",t("资料与维护","Data & maintenance")) +
           button("retry", t("重试", "Retry")) +
           "</div>";
-    }
+    }finally{clearTimeout(timer);stop.remove()}
   }
   function preview(r) {
     if (!r) return "";
@@ -258,7 +268,7 @@ export function mountTactics(pause, resume, gameFen) {
       (!focus
         ? button(
             "edit",
-            r.body
+            r.body&&r.category!=="shared"
               ? t("编辑习题", "Edit puzzle")
               : t("复制为自编题", "Edit a copy"),
           )
@@ -267,7 +277,7 @@ export function mountTactics(pause, resume, gameFen) {
         ? "<small>" +
           (r.category === "lichess"
             ? "Lichess · " + esc(JSON.parse(r.meta).sourceId) + " · " + title(r)
-            : r.body
+            : r.category==="shared"?t("共享题库","Shared bank"): r.body
               ? t("个人题库", "Personal library")
               : t(
                   "静雅棋境原创 · 入门示例库",
@@ -371,6 +381,7 @@ export function mountTactics(pause, resume, gameFen) {
         cfg.mode === "large",
       ) +
       button("right", t("预览", "Preview"), PanelRight, cfg.right) +
+      (!cfg.left||focus?button("care",t("资料与维护","Data & maintenance")):"") +
       button("config", t("布局设置", "Layout settings"), SlidersHorizontal) +
       "</div>" +
       '<div class="work080">' +
@@ -378,6 +389,7 @@ export function mountTactics(pause, resume, gameFen) {
         ? '<div class="folders"><small>' +
           t("本地题库", "LOCAL LIBRARY") +
           "</small>" +
+          button("banks", t("题库管理中心","Puzzle banks")+(q.banks?.length?" · "+q.banks.length:""),null,!!q.banks?.length) +
           button("forge", t("生成与审核", "Puzzle workshop")) +
           button("materials", t("教材批量录题", "Scan worksheets")) +
           button("create", t("＋ 新建习题", "+ New puzzle")) +
@@ -394,6 +406,7 @@ export function mountTactics(pause, resume, gameFen) {
           button("lecture", t("战术课堂", "Classroom")) +
           button("practice",t("战术训练","Training")) +
           button("sheet", t("组卷与打印", "Worksheets")) +
+          button("care",t("资料与维护","Data & maintenance")) +
           button("share", t("导入与分享", "Import / share")) +
           folder("basket") +
           folder("mine") +
@@ -677,6 +690,7 @@ export function mountTactics(pause, resume, gameFen) {
     }
     const a = b.dataset.act;
     switch (a) {
+      case "banks":return banks();
       case "forge":
         return forge(current(),gameFen,basket(ws).ids,id=>{q={category:"mine",number:String(id),side:"",page:0};sel=id;fetchRows()});
       case "materials":
@@ -751,6 +765,7 @@ export function mountTactics(pause, resume, gameFen) {
         cfg.mode = a;
         if (a === "large") cfg.right = true;
         break;
+      case "care":return careCenter(()=>{ws=null;q={category:"all",page:0};fetchRows()});
       case "config":
         return configure();
       default:
@@ -791,6 +806,10 @@ export function mountTactics(pause, resume, gameFen) {
     localStorage.setItem("lastModule", active ? "tactics" : "game");
     if (active) {
       pause();
+      if(!localStorage.hideGuide10&&!sessionStorage.guide10){
+        sessionStorage.guide10="1"
+        import("./ui.mjs").then(({toast})=>toast(t("备课提示：在左侧「资料与维护」中查看示例卷和使用帮助。","Find a sample worksheet and guide in Data & maintenance.")))
+      }
       if (!data) fetchRows();
       else render();
     } else {
@@ -798,6 +817,22 @@ export function mountTactics(pause, resume, gameFen) {
       resume();
     }
   }
+  function banks(source){
+    if($("banks10")){if(source?.incoming)$("banks10").dispatchEvent(new Event("incomingBank"));return}
+    switchTo(true)
+    return bankCenter(q,ws?basket(ws).ids:[],banks=>{
+      q={category:"all",number:"",page:0,side:q.side||"",filter:q.filter,banks}
+      fetchRows()
+    },source)
+  }
+  const pendingBank=async()=>{if(await desk.bank("pending"))banks({incoming:true})}
+  desk.onBank(pendingBank)
+  pendingBank()
+  window.addEventListener("dragover",e=>{if(e.dataTransfer.types.includes("Files"))e.preventDefault()})
+  window.addEventListener("drop",e=>{
+    const f=e.dataTransfer.files[0]
+    if(f&&f.name.toLowerCase().endsWith(".jybank")){e.preventDefault();banks({path:desk.bankDrop(f)})}
+  })
   $("gamesTab").onclick = () => switchTo(false);
   $("tacticsTab").onclick = () => switchTo(true);
   window.addEventListener("preferences", () => {

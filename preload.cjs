@@ -1,6 +1,10 @@
 // Expose individual desktop operations through the context bridge without sharing ipcRenderer.
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("desk", {
+  bank:(op,args={})=>ipcRenderer.invoke("bank",op,args),
+  bankDrop:file=>require('electron').webUtils.getPathForFile(file),
+  onBank:fn=>ipcRenderer.on("bank-open",()=>fn()),
+  care: (op,args={})=>ipcRenderer.invoke("care",op,args),
   language: (en) => ipcRenderer.send("language", en),
   saveSheet: (doc) => ipcRenderer.invoke("save-sheet",doc),
   moveTactics: () => ipcRenderer.invoke("tactics-folder"),

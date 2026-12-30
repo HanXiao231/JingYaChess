@@ -11,6 +11,11 @@
 !/prepare.ps1
 !/pack-extras.ps1
 !/engine.cjs
+!/care.cjs
+!/bank.cjs
+!/bank-db.cjs
+!/bank-ipc.cjs
+!/make-bank.mjs
 !/main.cjs
 !/preload.cjs
 !/print.cjs

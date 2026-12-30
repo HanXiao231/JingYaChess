@@ -294,9 +294,10 @@ export function tools(ws, query, selected, tab, refresh) {
             ids: category === "basket" ? basket(ws).ids : [],
             side: query.side,
             filter: collect(),
+            banks: query.banks,
             countOnly: true,
           });
-          if (id === version && label.isConnected)
+          if (!result.cancelled && id === version && label.isConnected)
             label.textContent = result.total + t(" 题", " matches");
         }, 125);
       };
@@ -344,14 +345,19 @@ export function tools(ws, query, selected, tab, refresh) {
     return f;
   }
   d.oncancel = (e) => {
-    if (working) e.preventDefault();
+    if (working && !find("[data-do=pauseImport]")) e.preventDefault();
   };
   d.onclose = () => {
+    desk.care("cancelSearch", { countOnly: true });
     d.remove();
     if (dirty) refresh();
   };
   d.onclick = async (e) => {
     const action = e.target.closest("[data-do]")?.dataset.do;
+    if (working && action === "exit" && find("[data-do=pauseImport]"))
+      return d.close();
+    if (working && action === "pauseImport") return desk.care("pause");
+    if (working && action === "stopImport") return desk.care("stop");
     if (!action || working) return;
     const [k, num] = action.split(":"),
       j = +num,
@@ -419,6 +425,7 @@ export function tools(ws, query, selected, tab, refresh) {
                       ? "all"
                       : query.category,
                   filter,
+                  banks: query.banks,
                   draw: size,
                   side,
                   exclude: b.locks,
@@ -583,10 +590,46 @@ export function tools(ws, query, selected, tab, refresh) {
           break;
         case "import": {
           msg(t("正在导入，请勿关闭", "Importing…"));
-          const info = await desk.tactics({
-            op: "importSet",
-            limit: +val("limit083"),
-          });
+          const ctrl = document.createElement("div");
+          ctrl.innerHTML =
+            button("pauseImport", t("暂停 / 继续", "Pause / resume")) +
+            button("stopImport", t("停止", "Stop"));
+          e.target.after(ctrl);
+          const timer = setInterval(async () => {
+            const j = await desk.care("progress");
+            if (j.running)
+              msg(
+                (j.paused
+                  ? t("已暂停", "Paused")
+                  : t("后台导入", "Importing")) +
+                  " · " +
+                  j.percent +
+                  "% · " +
+                  j.scanned +
+                  " / " +
+                  j.added,
+              );
+          }, 600);
+          const info = await desk
+            .tactics({
+              op: "importSet",
+              limit: +val("limit083"),
+            })
+            .finally(() => {
+              clearInterval(timer);
+              ctrl.remove();
+            });
+          if (!d.open) {
+            if (info) {
+              refresh();
+              toast(
+                info.cancelled
+                  ? t("导入已停止", "Stopped")
+                  : t("导入已完成", "Import finished"),
+              );
+            }
+            return;
+          }
           if (!info) return msg("");
           dirty = true;
           return msg(
@@ -612,7 +655,8 @@ export function tools(ws, query, selected, tab, refresh) {
       else paint();
       msg(report);
     } catch (error) {
-      msg(error.message);
+      if (!d.open) toast(error.message);
+      else msg(error.message);
     } finally {
       working = false;
     }

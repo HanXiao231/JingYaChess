@@ -5,7 +5,7 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.resolve(".build/gestures-")),
   exe =
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-0.9.4/静雅棋境.exe");
+    path.resolve("release/静雅棋境-1.0.0/静雅棋境.exe");
 const ids = [
   1,
   2,

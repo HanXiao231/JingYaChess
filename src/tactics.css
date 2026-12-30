@@ -974,3 +974,28 @@ dialog.studio {
 @media(max-width:1020px){#forge .head8 strong{display:none}#forge .head8 button{padding:0 6px}.desk9 section{padding:9px}}
 #forge .approve9{position:sticky;bottom:0;background:var(--surface);padding:5px 0;box-shadow:0 9px 0 var(--surface);border-top:1px solid var(--line)}
 #review9{scroll-padding-bottom:108px}
+
+#care10[open]{display:grid;grid-template-rows:auto auto 1fr auto;width:min(850px,94vw);height:min(760px,91vh)}
+#care10 .heading,#care10 .bk10{display:flex;align-items:center;justify-content:space-between}
+#care10 article{overflow:auto;padding:0 18px 16px;overflow-wrap:anywhere;line-height:1.65}
+#care10 nav,#care10 output{padding:10px 16px;color:var(--accent);overflow-wrap:anywhere}
+#care10 section{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:10px}
+#care10 h3{font-size:16px;margin:0 0 10px}
+#care10 button{margin:3px}
+#care10 .on10{background:#9de4cb;color:#14332b}
+#care10 input[type=number]{width:78px}
+#care10 .bk10{border-top:1px solid var(--line);padding:5px}
+
+#banks10[open]{display:grid;grid-template-rows:auto 1fr auto;width:min(820px,94vw);height:min(750px,90vh)}
+#banks10 .heading,#banks10 section{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#banks10 article{overflow:auto;line-height:1.55;padding:12px 22px;overflow-wrap:anywhere}
+#banks10 h3{font-size:16px;margin:18px 0 8px}
+#banks10 section,#bankStep:not(:empty){border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:8px 0;background:var(--bg)}
+#banks10 section span{flex:none}
+#banks10 button,#banks10 input,#banks10 select{margin:4px}
+#banks10 select{max-width:95%}
+#banks10 .main10{background:#a6e5c9;color:#123529;font-weight:600}
+#banks10 output{padding:14px 24px;min-height:44px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#banks10 .bankChecks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
+#banks10 .bankChecks label{display:flex;align-items:center;gap:5px;padding:8px;border-radius:8px;background:var(--bg)}
+#banks10 .bankChecks input{width:17px;height:17px}

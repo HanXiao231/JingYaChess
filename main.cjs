@@ -23,7 +23,13 @@ try {
 } catch {}
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
-require("./tactics.cjs").register(ipcMain,app,data);
+if(!app.requestSingleInstanceLock()){app.exit(0);return}
+app.on("second-instance",()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
+const marker=path.join(data,"unclean.flag");
+const interrupted=fs.existsSync(marker);
+fs.writeFileSync(marker,String(Date.now()));
+app.once("will-quit",()=>fs.rmSync(marker,{force:true}));
+require("./tactics.cjs").register(ipcMain,app,data,interrupted);
 require("./print.cjs")(ipcMain);
 let english=false;
 ipcMain.on("language",(_,en)=>{english=en===true});

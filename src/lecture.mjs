@@ -54,6 +54,7 @@ export function lecture(
   d.className = "studio";
   document.body.append(d);
   d.showModal();
+  desk.care("class",{active:true});d.addEventListener("close",()=>desk.care("class",{active:false}),{once:true});
   const cfg = {
     mode: "quiz",
     orientation: "white",

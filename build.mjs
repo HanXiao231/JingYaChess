@@ -45,6 +45,7 @@ fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
 for (const f of [
+  "care.cjs","bank.cjs","bank-db.cjs","bank-ipc.cjs",
   "engine.cjs",
   "src/analysis.css",
   "src/scan.css",
@@ -114,3 +115,7 @@ if (fs.existsSync("使用说明.md"))
   fs.copyFileSync("使用说明.md", dest + "/使用说明.txt");
 for (const f of ["COPYING.txt", "revision.txt"])
   fs.copyFileSync("openings/" + f, out + "/openings-" + f);
+
+import {createHash} from 'node:crypto';
+const resources=['resources/app/starter.sqlite','engine/stockfish-windows-x86-64-universal.exe','model/board.json','model/styles.json'];
+fs.writeFileSync(out+'/resources.json', JSON.stringify(Object.fromEntries(resources.filter(f=>fs.existsSync(dest+'/'+f)).map(f=>[f,createHash('sha256').update(fs.readFileSync(dest+'/'+f)).digest('hex')]))));

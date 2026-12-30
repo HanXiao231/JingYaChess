@@ -30,12 +30,13 @@ function buildCatalog(file, rows) {
     db.close();
   }
 }
-function openCatalog(dir, file) {
+function openCatalog(dir, file, readOnly = false) {
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(file)) throw Error("Missing catalog");
-  const db = new DatabaseSync(path.join(dir, "personal.sqlite"));
+  const db = new DatabaseSync(path.join(dir, "personal.sqlite"), { readOnly });
   try {
     let activeKey, activeSet;
+    const topicCache = new Map();
     db.function(
       "matches_topics",
       { deterministic: true },
@@ -43,8 +44,15 @@ function openCatalog(dir, file) {
         if (encoded !== activeKey) {
           activeSet = new Set(JSON.parse(encoded));
           activeKey = encoded;
+          topicCache.clear();
         }
-        return Number(matches(raw, answer, activeSet));
+        // Only a one-ply mate can contribute a topic not present in the tags.
+        const key = (/^\s*\S*#\s*$/.test(answer) ? "1" : "0") + (raw || "");
+        if (topicCache.has(key)) return topicCache.get(key);
+        const hit = Number(matches(raw, answer, activeSet));
+        if (topicCache.size >= 16384) topicCache.clear();
+        topicCache.set(key, hit);
+        return hit;
       },
     );
     db.exec(
@@ -54,6 +62,7 @@ function openCatalog(dir, file) {
       pathToFileURL(file).href + "?mode=ro",
     );
     db.prepare("SELECT id FROM base.puzzles LIMIT 1").get();
+    db.exec(require("./bank-db.cjs").schema);
     db.exec(`CREATE TABLE IF NOT EXISTS personal (id INTEGER PRIMARY KEY,rev INTEGER,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS revisions (id INTEGER,rev INTEGER,body TEXT,PRIMARY KEY(id,rev));
     CREATE TABLE IF NOT EXISTS workspace (name TEXT PRIMARY KEY,body TEXT);
@@ -63,12 +72,15 @@ CREATE INDEX IF NOT EXISTS classes ON usage(groupName,id);
 CREATE TABLE IF NOT EXISTS flags (id INTEGER PRIMARY KEY,status TEXT);
 CREATE TEMP VIEW catalog AS SELECT id,category,fen,answer,side,meta,NULL body FROM base.puzzles UNION ALL
 SELECT id,category,fen,answer,side,meta,NULL FROM extras UNION ALL
+SELECT id,CASE WHEN body IS NOT NULL THEN 'shared' WHEN json_extract(meta,'$.sourceId') IS NOT NULL THEN 'lichess' ELSE 'shared' END,fen,answer,side,meta,body FROM bank_items i
+WHERE EXISTS (SELECT 1 FROM bank_members m JOIN banks b ON b.id=m.bank WHERE m.puzzle=i.id AND b.enabled=1) UNION ALL
 SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_extract(body,'$.side'),body,body FROM personal`);
   } catch (e) {
     db.close();
     throw e;
   }
   return {
+    banks: require("./bank-db.cjs").manager(db),
     copy: (dest) => db.prepare("VACUUM main INTO ?").run(dest),
     close: () => db.close(),
     save(item) {
@@ -374,7 +386,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
     },
     expand(rows) {
       const add = db.prepare(
-        "INSERT OR IGNORE INTO extras(id,category,fen,answer,side,meta) SELECT ?, 'lichess',?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM base.puzzles WHERE fen=?)",
+        "INSERT OR IGNORE INTO extras(id,category,fen,answer,side,meta) SELECT ?, 'lichess',?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM base.puzzles WHERE fen=?) AND NOT EXISTS (SELECT 1 FROM bank_items WHERE fen=? AND answer=? AND body IS NULL)",
       );
       let n = 0,
         id = db
@@ -390,6 +402,8 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             r.side,
             JSON.stringify({ ...r, section: "extra" }),
             r.fen,
+            r.fen,
+            r.answer,
           ).changes;
         db.exec("COMMIT");
         return n;
@@ -418,6 +432,17 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         clauses.push(clause);
         if (value !== undefined) args.push(value);
       };
+      if (Array.isArray(q.banks) && q.banks.length && q.category !== "basket") {
+        const parts = [];
+        if (q.banks.includes("@base")) parts.push("p.id<1000000");
+        if (q.banks.includes("@mine")) parts.push("p.category='mine'");
+        if (q.banks.includes("@csv"))
+          parts.push("p.id>=10000000 AND p.id<1000000000");
+        parts.push(
+          "p.id IN(SELECT m.puzzle FROM bank_members m JOIN banks b ON m.bank=b.id WHERE b.enabled=1 AND m.bank IN(SELECT value FROM json_each(?)))",
+        );
+        add("(" + parts.join(" OR ") + ")", JSON.stringify(q.banks));
+      }
       if (q.category === "basket") {
         add(
           "p.id IN (SELECT value FROM json_each(?))",
@@ -506,7 +531,21 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         q.category === "basket"
           ? "(SELECT key FROM json_each(?) WHERE value=p.id)"
           : "p.id";
-      const total = db.prepare("SELECT count(*) n" + from).get(...args).n;
+      if (q.exportBank)
+        return db
+          .prepare("SELECT p.*" + from + " ORDER BY " + order + " LIMIT 100001")
+          .iterate(
+            ...args,
+            ...(q.category === "basket" ? [JSON.stringify(q.ids || [])] : []),
+          );
+      const counts =
+        " FROM catalog p" +
+        (filter.star || q.category === "stars"
+          ? " LEFT JOIN stars s ON s.id=p.id"
+          : "") +
+        (filter.status ? " LEFT JOIN flags f ON f.id=p.id" : "") +
+        (clauses.length ? " WHERE " + clauses.join(" AND ") : "");
+      const total = db.prepare("SELECT count(*) n" + counts).get(...args).n;
       if (q.countOnly) return { total };
       const page = Math.min(
         Math.max(0, q.page | 0),
@@ -533,7 +572,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
     },
   };
 }
-function register(ipc, app, data) {
+function register(ipc, app, data, interrupted) {
   const pointer = path.join(data, "tactics-path.txt");
   const file = path.join(__dirname, "starter.sqlite");
   let dir = fs.existsSync(pointer)
@@ -575,6 +614,173 @@ function register(ipc, app, data) {
   let catalog;
   let importing = false;
   const { dialog } = require("electron");
+  const service = require("./care.cjs"),
+    care = service.create(data, app),
+    engine = require("./engine.cjs");
+  engine.limits = care.limits;
+  require("./bank-ipc.cjs")(
+    ipc,
+    app,
+    () => ({ dir, file, catalog, importing, care }),
+    searchesBridge,
+  );
+  function searchesBridge() {
+    for (const stop of searches.values()) stop();
+  }
+  let task = {},
+    classroom = false,
+    cancelAnalysis;
+  const searches = new Map();
+  function search(q) {
+    const { Worker } = require("node:worker_threads");
+    const key = q.countOnly ? "count" : "browse";
+    searches.get(key)?.();
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(__filename, { workerData: { dir, file, q } });
+      const cancel = () => {
+        resolve({ cancelled: true });
+        worker.terminate();
+      };
+      searches.set(key, cancel);
+      worker.once("message", resolve);
+      worker.once("error", reject);
+      worker.once("exit", () => {
+        if (searches.get(key) === cancel) searches.delete(key);
+        resolve({ cancelled: true });
+      });
+    });
+  }
+  const log = path.join(data, "imports.json");
+  const history = () => service.read(log, []);
+  const progress = () => ({
+    ...task,
+    paused: !!(task.manual || classroom),
+    classroom,
+  });
+  const checkpoint = () => path.join(dir, "import.json");
+  ipc.handle("care", async (event, op, q) => {
+    const choose = async (kind = "openDirectory", filters = []) => {
+      const r = await dialog.showOpenDialog({ properties: [kind], filters });
+      return r.canceled ? null : r.filePaths[0];
+    };
+    if (op === "cancelSearch") {
+      searches.get(q.countOnly ? "count" : "browse")?.();
+      return;
+    }
+    if (op === "cache") {
+      await event.sender.session.clearCache();
+      return;
+    }
+    if (op === "progress") return progress();
+    if (op === "class") {
+      classroom = !!q.active;
+      return;
+    }
+    if (op === "priority") {
+      task.slow = !!q.slow;
+      return;
+    }
+    if (op === "pause") {
+      task.manual = !task.manual;
+      return progress();
+    }
+    if (op === "stop") {
+      for (const cancel of searches.values()) cancel();
+      if (task.running) task.cancel = true;
+      cancelAnalysis?.();
+      engine.halt?.();
+      return;
+    }
+    if (op === "settings")
+      care.configure({
+        mode: q.mode,
+        threads: q.threads,
+        hash: q.hash,
+        keep: q.keep,
+      });
+    if (op === "location") {
+      const base = await choose();
+      if (base) care.configure({ location: path.join(base, "JingYaBackups") });
+    }
+    if (op === "resources" || op === "repair")
+      return service.resources(op === "repair" ? await choose() : null);
+    if (op === "release") {
+      const zip = await choose("openFile", [
+        { name: "Windows ZIP", extensions: ["zip"] },
+      ]);
+      if (!zip) return null;
+      const list = await choose("openFile", [
+        { name: "SHA256", extensions: ["txt"] },
+      ]);
+      if (!list) return null;
+      if (fs.statSync(list).size > 1e6) throw Error("Invalid SHA256 file");
+      const line = fs
+        .readFileSync(list, "utf8")
+        .trim()
+        .split(/\r?\n/)
+        .find((x) => x.slice(64).trim() === path.basename(zip));
+      if (!line || service.hash(zip) !== line.slice(0, 64).toLowerCase())
+        throw Error("SHA256 不匹配 / Checksum mismatch");
+      return path.basename(zip);
+    }
+    if (op === "website")
+      return require("electron").shell.openExternal(
+        "https://github.com/HanXiao231/JingYaChess/releases" +
+          (q.stable ? "/latest" : ""),
+      );
+    if (op === "info" || op === "settings" || op === "location")
+      return {
+        ...care.info(),
+        dir,
+        interrupted,
+        cache: await event.sender.session.getCacheSize(),
+        task: progress(),
+        history: history(),
+        size: fs.existsSync(path.join(dir, "personal.sqlite"))
+          ? fs.statSync(path.join(dir, "personal.sqlite")).size
+          : 0,
+        checkpoint: service.read(checkpoint(), null)?.scanned,
+      };
+    if (importing) throw Error("请先结束导入 / Import in progress");
+    if (!catalog) throw Error("Open tactics first");
+    if (op === "backup") return care.backup(catalog, "manual", q.extras);
+    if (op === "restore" || op === "migrate") {
+      const base = q.name ? care.resolve(q.name) : await choose();
+      if (!base) return null;
+      if (importing) throw Error("Import in progress");
+      const src =
+        op === "restore"
+          ? care.restore(base)
+          : { file: path.join(base, "personal.sqlite") };
+      if (op === "migrate") service.check(src.file);
+      care.backup(catalog, "restore", q.extras);
+      for (const cancel of searches.values()) cancel();
+      const target = fs.mkdtempSync(path.join(path.dirname(dir), "Recovered-")),
+        file2 = path.join(target, "personal.sqlite");
+      const source = new DatabaseSync(src.file, { readOnly: true });
+      try {
+        source.prepare("VACUUM INTO ?").run(file2);
+      } finally {
+        source.close();
+      }
+      service.check(file2);
+      const next = openCatalog(target, file);
+      try {
+        next.query({ category: "all" });
+        fs.writeFileSync(pointer + ".tmp", target, { flush: true });
+        fs.renameSync(pointer + ".tmp", pointer);
+      } catch (e) {
+        next.close();
+        throw e;
+      }
+      catalog.close();
+      catalog = next;
+      dir = target;
+      return { target, extras: src.extras };
+    }
+    throw Error("Unknown operation");
+  });
+
   async function share(q) {
     if (q.op === "exportSet") {
       const { filePath, canceled } = await dialog.showSaveDialog({
@@ -630,6 +836,7 @@ function register(ipc, app, data) {
       if (canceled) return null;
       const fileName = filePaths[0],
         core = require("./puzzle-core.cjs");
+      care.backup(catalog, "import");
       if (/\.sqlite$/i.test(fileName)) return catalog.importOld(fileName, core);
       if (/\.json$/i.test(fileName)) {
         if (fs.statSync(fileName).size > 16 * 1024 * 1024)
@@ -659,6 +866,19 @@ function register(ipc, app, data) {
         });
         return catalog.importDocs(docs);
       }
+      const stat = fs.statSync(fileName),
+        key = JSON.stringify([fileName, stat.size, stat.mtimeMs]);
+      const last = service.read(checkpoint(), null);
+      const skip = last?.key === key && q.resume !== false ? last.scanned : 0;
+      task = {
+        running: true,
+        started: Date.now(),
+        scanned: 0,
+        added: 0,
+        skip,
+        manual: false,
+        cancel: false,
+      };
       const count = Math.max(1, Math.min(1000000, q.limit | 0)),
         stream = fs.createReadStream(fileName);
       const input = /\.zst$/i.test(fileName)
@@ -676,7 +896,25 @@ function register(ipc, app, data) {
       try {
         for await (const line of lines) {
           if (line.startsWith("PuzzleId,")) continue;
+          if (scanned % 250 === 0) {
+            while ((task.manual || classroom) && !task.cancel)
+              await new Promise((r) => setTimeout(r, 150));
+            if (task.cancel) break;
+            Object.assign(task, {
+              scanned,
+              added,
+              rejected,
+              percent: Math.min(
+                99,
+                Math.floor((stream.bytesRead * 100) / stat.size),
+              ),
+            });
+            await new Promise((r) =>
+              setTimeout(r, task.slow || care.limits().threads === 1 ? 60 : 2),
+            );
+          }
           scanned++;
+          if (scanned <= skip) continue;
           try {
             batch.push(core.convert(line));
           } catch {
@@ -685,12 +923,25 @@ function register(ipc, app, data) {
           if (batch.length >= 250 || batch.length + added >= count) {
             added += catalog.expand(batch);
             batch = [];
+            service.write(checkpoint(), { key, scanned });
             if (added >= count) break;
             await new Promise((resolve) => setImmediate(resolve));
           }
         }
         added += catalog.expand(batch);
-        return { scanned, added, rejected };
+        if (task.cancel || added >= count)
+          service.write(checkpoint(), {
+            key,
+            scanned: Math.max(skip, scanned),
+          });
+        else fs.rmSync(checkpoint(), { force: true });
+        Object.assign(task, {
+          scanned,
+          added,
+          rejected,
+          percent: task.cancel ? task.percent : 100,
+        });
+        return { scanned, added, rejected, cancelled: task.cancel };
       } finally {
         lines.close();
         input.destroy();
@@ -698,6 +949,19 @@ function register(ipc, app, data) {
       }
     } finally {
       importing = false;
+      if (task.running) {
+        task.running = false;
+        const { started, scanned, added, rejected, cancel, percent } = task;
+        try {
+          service.write(
+            log,
+            [
+              { started, scanned, added, rejected, cancel, percent },
+              ...history(),
+            ].slice(0, 20),
+          );
+        } catch {}
+      }
     }
   }
   const { Engine } = require("./engine.cjs");
@@ -709,6 +973,10 @@ function register(ipc, app, data) {
     try {
       require("./puzzle-core.cjs").position(job.position);
       return await new Promise((resolve, reject) => {
+        cancelAnalysis = () => {
+          worker?.stop();
+          reject(Error("Stopped"));
+        };
         const rows = new Map();
         worker = new Engine(
           path.join(
@@ -726,14 +994,14 @@ function register(ipc, app, data) {
         worker.request({
           id: 1,
           position: job.position,
-          threads: 2,
-          hash: 64,
+          ...care.limits(),
           multi: 5,
           depth: job.depth || 14,
           ms: 1500,
         });
       });
     } finally {
+      cancelAnalysis = null;
       worker?.stop();
       busy = false;
     }
@@ -745,25 +1013,63 @@ function register(ipc, app, data) {
     )
       throw Error("Missing user catalog");
     catalog ??= openCatalog(dir, file);
-    if (q.op === "importSet" || q.op === "exportSet") return share(q);
-    if (q.op === "related")
-      return catalog.related(q.keys, q.partial || [], q.material);
-    if (q.op === "approve")
-      return catalog.approve(q.item, require("./puzzle-core.cjs"));
-    if (q.op === "scanBatch")
-      return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"));
-    if (q.op === "undoScan") return catalog.undoScan();
-    if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
-    if (q.op === "undo") return catalog.undo();
-    if (q.op === "workspace") return catalog.workspace(q.body);
-    if (q.op === "mark") return catalog.mark(q.ids, q.group, q.purpose);
-    if (q.op === "status") return catalog.status(q.ids, q.name);
-    if (q.draw) return catalog.query(q);
-    if (q.op === "save")
-      return catalog.save(require("./puzzle-core.cjs").makeRecord(q.item));
-    if (q.op === "history") return catalog.history(q.id);
-    return { ...catalog.query(q), dir };
+    if (["bulk", "scanBatch", "undoScan", "undo"].includes(q.op))
+      care.backup(catalog, "batch");
+    if (
+      !q.op &&
+      !q.draw &&
+      q.toggle === undefined &&
+      (q.browse || q.countOnly) &&
+      fs.statSync(path.join(dir, "personal.sqlite")).size > 8388608
+    )
+      return search(q).then((result) => ({ ...result, dir }));
+    const active = catalog;
+    const write =
+      q.toggle !== undefined ||
+      [
+        "save",
+        "approve",
+        "scanBatch",
+        "undoScan",
+        "bulk",
+        "undo",
+        "mark",
+        "status",
+      ].includes(q.op) ||
+      (q.op === "workspace" && q.body !== undefined);
+    try {
+      if (q.op === "importSet" || q.op === "exportSet") return share(q);
+      if (q.op === "related")
+        return catalog.related(q.keys, q.partial || [], q.material);
+      if (q.op === "approve")
+        return catalog.approve(q.item, require("./puzzle-core.cjs"));
+      if (q.op === "scanBatch")
+        return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"));
+      if (q.op === "undoScan") return catalog.undoScan();
+      if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
+      if (q.op === "undo") return catalog.undo();
+      if (q.op === "workspace") return catalog.workspace(q.body);
+      if (q.op === "mark") return catalog.mark(q.ids, q.group, q.purpose);
+      if (q.op === "status") return catalog.status(q.ids, q.name);
+      if (q.draw) return catalog.query(q);
+      if (q.op === "save")
+        return catalog.save(require("./puzzle-core.cjs").makeRecord(q.item));
+      if (q.op === "history") return catalog.history(q.id);
+      return { ...catalog.query(q), dir };
+    } finally {
+      if (write && active === catalog) care.daily(active);
+    }
   });
   app.once("will-quit", () => catalog?.close());
 }
 module.exports = { buildCatalog, openCatalog, register };
+
+const { workerData, parentPort } = require("node:worker_threads");
+if (parentPort && workerData?.q) {
+  const db = openCatalog(workerData.dir, workerData.file, true);
+  try {
+    parentPort.postMessage(db.query(workerData.q));
+  } finally {
+    db.close();
+  }
+}

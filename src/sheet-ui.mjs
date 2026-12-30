@@ -1,3 +1,4 @@
+import { exchange, readSheet } from "./exchange.mjs";
 import { lecture } from "./lecture.mjs";
 import { caption } from "./topics.cjs";
 import { pageImage } from "./page-image.mjs";
@@ -106,7 +107,7 @@ function pageHtml(items, o, l, i) {
   }
   return html + "</div>";
 }
-export async function openSheet(ids, selected, supplied) {
+export async function openSheet(ids, selected, supplied, saved) {
   const en = isEnglish();
   let rows = structuredClone(supplied || []);
   if (ids.length > 200)
@@ -114,7 +115,7 @@ export async function openSheet(ids, selected, supplied) {
   if (!ids.length && selected) rows = [selected];
   for (let page = 0; page < Math.ceil(ids.length / 24); page++)
     rows.push(...(await desk.tactics({ category: "basket", ids, page })).rows);
-  if (!rows.length || (ids.length && rows.length !== ids.length))
+  if (!saved && (!rows.length || (ids.length && rows.length !== ids.length)))
     return alert(t("请检查题篮中的题目", "Check the basket"));
   const defaults = {
     ...presets.classic,
@@ -143,6 +144,11 @@ export async function openSheet(ids, selected, supplied) {
     teacher: false,
   };
 
+  if (saved) {
+    const result = readSheet(saved, defaults);
+    rows = result.rows;
+    o = result.options;
+  }
   const shelf = JSON.parse(localStorage.getItem("jyShelf090") || "[]");
   let simple = false,
     step = 0;
@@ -231,7 +237,9 @@ export async function openSheet(ids, selected, supplied) {
         )
         .join("") +
       '<div style="flex:1"></div>' +
-      (document.getElementById("lecture") ? "" : btn("lecture", t("课堂","Teach"))) +
+      (document.getElementById("lecture")
+        ? ""
+        : btn("lecture", t("课堂", "Teach"))) +
       btn("guide", t("向导", "Guide")) +
       btn("simple", simple ? t("专业", "Advanced") : t("简洁", "Simple")) +
       btn("student", t("学生卷", "Student")) +
@@ -268,6 +276,37 @@ export async function openSheet(ids, selected, supplied) {
         )
         .join("") +
       '</div><div class="canvas"></div><div class="tools">' +
+      "<details open><summary>" +
+      t("更多导出", "More formats") +
+      '</summary><select id="exchange10" class="wide">' +
+      [
+        "xlsx",
+        "csv",
+        "pgn",
+        "fen",
+        "txt",
+        "zip",
+        ...(o.teacher ? ["jyws"] : []),
+      ]
+        .map(
+          (k) =>
+            '<option value="' +
+            k +
+            '">' +
+            (k === "jyws"
+              ? t("可编辑试卷（含答案）", "Editable • includes answers")
+              : k.toUpperCase()) +
+            "</option>",
+        )
+        .join("") +
+      "</select>" +
+      btn("exchange", t("导出文件", "Export file")) +
+      "<small>" +
+      t(
+        " 可编辑试卷请切到教师答案。",
+        " Editable files require teacher view.",
+      ) +
+      "</small></details>" +
       '<details id="library090"><summary>' +
       t("模板与锁版", "Templates & copies") +
       '</summary><input class="wide" maxlength="48" id="name090" placeholder="' +
@@ -405,6 +444,17 @@ export async function openSheet(ids, selected, supplied) {
         l.size.toFixed(1) +
         " mm" +
         (l.small ? t(" · 棋盘偏小", " · Small board") : "");
+      try {
+        localStorage.setItem(
+          "jyPaperDraft",
+          JSON.stringify({ type: "JingYaSheet1", rows, options: o }),
+        );
+      } catch {
+        find(".note").textContent = t(
+          "空间不足，草稿未保存",
+          "Draft storage full",
+        );
+      }
       localStorage.setItem(
         "jyPrint1",
         JSON.stringify({ ...o, teacher: false }),
@@ -464,7 +514,7 @@ export async function openSheet(ids, selected, supplied) {
     if (!action) return;
     const [a, n] = action.split(":"),
       j = Number(n);
-    if (a === "lecture") return lecture(rows,rows[0]?.id);
+    if (a === "lecture") return lecture(rows, rows[0]?.id);
     if (a === "exit") return d.close();
     if (a === "simple") {
       simple = !simple;
@@ -561,14 +611,18 @@ export async function openSheet(ids, selected, supplied) {
       find(".note").textContent = t("已保存更改", "Changes saved");
       return;
     }
-    if (["docx", "pdf", "html", "image"].includes(a)) {
+    if (["docx", "pdf", "html", "image", "exchange"].includes(a)) {
       if (!l) return;
       const exportBtn = e.target;
       exportBtn.disabled = true;
       try {
         const test = document.createElement("div");
         const format =
-          a === "image" ? find("#image090").value.toLowerCase() : a;
+          a === "exchange"
+            ? find("#exchange10").value
+            : a === "image"
+              ? find("#image090").value.toLowerCase()
+              : a;
         const teacher = o.teacher;
         let bytes;
         test.style = "position:fixed;left:-10000px;top:0;visibility:hidden";
@@ -582,7 +636,11 @@ export async function openSheet(ids, selected, supplied) {
           printCss +
           "</style>";
         try {
-          for (let p = 0; p < l.pages.length; p++) {
+          for (
+            let p = 0;
+            (a !== "exchange" || format === "zip") && p < l.pages.length;
+            p++
+          ) {
             if (a === "image" && p !== index) continue;
             const page = pageHtml(items, o, l, p);
             test.innerHTML = page;
@@ -609,6 +667,8 @@ export async function openSheet(ids, selected, supplied) {
         } finally {
           test.remove();
         }
+        if (a === "exchange")
+          bytes = exchange(format, rows, items, o, en, html);
         if (a === "docx")
           bytes = await word(items, { ...o }, l, labels(items, o));
         if (
