@@ -231,7 +231,7 @@ export async function openSheet(ids, selected, supplied, saved) {
               t("静雅经典", "Classic"),
               t("启蒙大盘", "Large"),
               t("节纸", "Compact"),
-              t("两步杀 · 双份", "Mate in two · 2-up"),
+              t("2版4题", "2-up · 4 puzzles"),
             ][i],
           ),
         )

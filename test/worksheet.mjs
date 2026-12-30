@@ -51,6 +51,7 @@ try {
       );
     }
   await act("sheet");
+  assert.equal(await p.textContent('[data-sheet="mate2"]'),"2版4题");
   await btn("mate2");
   assert.equal(await p.locator(".slot").count(), 8);
   await p.screenshot({ path: ".build/sheet090.png", scale: "css" });
