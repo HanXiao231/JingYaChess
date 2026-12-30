@@ -8,7 +8,7 @@ import { parsePiece } from "chessops/fen";
 import { piece } from "./pieces.mjs";
 import { locate } from "./locate.mjs";
 import {
-  recognize,
+  recognize, tile,
   arrangement,
   loadTemplates,
   calibrate,
@@ -45,6 +45,8 @@ const supported = (f) =>
   f &&
   (/^image\/(png|jpe?g|bmp|x-ms-bmp|webp)$/i.test(f.type) ||
     /\.(png|jpe?g|bmp|webp)$/i.test(f.name || ""));
+import {isEnglish} from "./language.mjs"
+export let scanPosition
 export function scanner(api) {
   let receive,
     samples = [],
@@ -70,14 +72,15 @@ export function scanner(api) {
     if (e.dataTransfer.types.includes("Files")) e.preventDefault();
   });
   window.addEventListener("drop", (e) => {
-    if(document.body.classList.contains("browsing")){e.preventDefault();return}
+    if(!receive && document.body.classList.contains("browsing")){e.preventDefault();return}
     if (!e.dataTransfer.files.length) return;
     e.preventDefault();
     const file = e.dataTransfer.files[0];
     if (supported(file)) input(file);
     else toast("请拖入 PNG、JPEG、BMP 或 WebP 图片");
   });
-  async function open(first) {
+  scanPosition=(accept,file)=>{if(!$("modal").open)return open(file,accept)}
+  async function open(first,accept) {
     let image,
       box,
       cells = [],
@@ -193,6 +196,14 @@ export function scanner(api) {
         label = (mode === "auto" ? "自动 · " : "指定 · ") + result.name;
         if (result.score < 0.75) label += " · 匹配较弱";
       }
+      if(print&&!learning&&mode==="auto"){
+        cells=cells.map((c,i)=>{
+          if(!c.code||c.checked)return c
+          const sample=tile(sourceImage,box,i).result
+          const core=sample.filter((_,j)=>j%24>=5&&j%24<19&&j>=120&&j<456)
+          return Math.max(...core)-Math.min(...core)<52?{code:"",uncertain:true}:c
+        })
+      }
       if (keep) {
         old.forEach((c, i) => {
           if (c.checked) cells[i] = c;
@@ -253,10 +264,10 @@ export function scanner(api) {
         $("scanFen").textContent = fen;
         const { pos, reason } = validate(readFen(fen));
         $("scanStatus").textContent = pos
-          ? "标准局面 · 将在新标签开始走棋"
+          ? accept?(isEnglish()?"Check turn and rights":"请核对先手与规则权利"):"标准局面 · 将在新标签开始走棋"
           : "自由教学 · 非标准局面 · " + reason + "，导入摆棋模式后引擎禁用";
         $("scanStatus").classList.toggle("warning", !pos);
-        if (!cropping) prepared = [fen, pos, flip()];
+        if (!cropping && (!accept || pos)) prepared = [fen, pos, flip()];
       } catch (e) {
         $("scanStatus").textContent = e.message;
         $("scanFen").textContent = "";
@@ -377,7 +388,7 @@ export function scanner(api) {
     const ok = await dialog(
       "截图识别 · 离线核对",
       markup,
-      [["取消"], ["确认导入新标签", true, "primary"]],
+      [["取消"], [accept?(isEnglish()?"Use position":"使用局面"):"确认导入新标签", true, "primary"]],
       () => {
         apply = $("actions").lastElementChild;
         apply.disabled = true;
@@ -518,8 +529,9 @@ export function scanner(api) {
     receive = null;
     if (ok && prepared && $("scanChecked").checked && !api.blocked()) {
       try {
-        api.apply(...prepared);
-        toast(prepared[1] ? "已导入截图局面" : "已导入自由教学局面");
+        if(accept) accept(...prepared);
+        else api.apply(...prepared);
+        if(!accept) toast(prepared[1] ? "已导入截图局面" : "已导入自由教学局面");
       } catch (e) {
         toast(e.message);
       }

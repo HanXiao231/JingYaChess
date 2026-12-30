@@ -1,3 +1,4 @@
+import { pairAnswers } from "./scan-review.mjs";
 // Document decoding is local. A detected page is only a proposal until reviewed.
 import { unzipSync } from "fflate";
 import { pdfTask } from "./template.mjs";
@@ -10,10 +11,11 @@ import { shapes } from "./print-shapes.mjs";
 import { tags } from "./topics.cjs";
 let models;
 export async function templates() {
-  if (!models) {
-    const m = await desk.scanModel();
+  if (!models || models.saved !== localStorage.boardStyles1) {
+    const m = (await desk.scanModel().catch(() => null)) || {};
     models = {
-      base: [...loadTemplates(m), ...symbols()],
+      saved: localStorage.boardStyles1,
+      base: [...(m.templates ? loadTemplates(m) : []), ...symbols()],
       styles: [
         ...(m.styles || []),
         ...JSON.parse(localStorage.boardStyles1 || "[]"),
@@ -95,9 +97,12 @@ export function readHeader(lines, box) {
     .map((v) => v.text)
     .join(" ");
   return {
+    title: header.match(/(?:题干|Prompt)\s*[:：]\s*(.+)/i)?.[1] || "",
     number:
       header
-        .match(/第\s*(\d+)\s*题|^\s*(\d+)\b/)
+        .match(
+          /第\s*(\d+)\s*题|^(?:(?:Puzzle|Exercise|Problem)\s*#?)?\s*(\d+)\b/i,
+        )
         ?.slice(1)
         .find(Boolean) || "",
     sourceId: header.match(/ID[:：]\s*([\w-]+)/i)?.[1] || "",
@@ -121,7 +126,9 @@ export function readKey(lines, keys) {
           .map((x) => x.text)
           .join("")
       : el.text;
-    const nr = label.match(/第\s*(\d+)\s*题/);
+    const nr = label.match(
+      /(?:第\s*|(?:Puzzle|Exercise|Problem)\s*#?)(\d+)(?:\s*题|\b)/i,
+    );
     if (!nr) continue;
     const game = lines
       .filter(
@@ -135,7 +142,11 @@ export function readKey(lines, keys) {
     if (!game) continue;
     const id = label.match(/ID[:：]\s*([\w-]+)/i)?.[1];
     const key = id ? "id" + id : "n" + nr[1];
-    keys.set(key, keys.has(key) ? null : game);
+    const normalized = game.replace(
+      /[♔♕♖♗♘♙♚♛♜♝♞♟]/g,
+      (c) => ["K", "Q", "R", "B", "N", ""]["♔♕♖♗♘♙♚♛♜♝♞♟".indexOf(c) % 6],
+    );
+    keys.set(key, keys.has(key) ? null : normalized);
   }
 }
 export function readBoard(canvas, box, header = {}, answer = "") {
@@ -150,6 +161,7 @@ export function readBoard(canvas, box, header = {}, answer = "") {
       arrangement(cells, flip) + " " + (header.side || "w") + " - - 0 1";
     return {
       ...header,
+      score: best.score >= 0 ? Math.round(100 * best.score) + "%" : null,
       box,
       fen,
       answer,
@@ -273,7 +285,11 @@ async function* pages(file) {
 export async function scanFiles(files, receive, stop) {
   await templates();
   for (const file of [...files].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true }),
+    (a.webkitRelativePath || a.name).localeCompare(
+      b.webkitRelativePath || b.name,
+      undefined,
+      { numeric: true },
+    ),
   )) {
     if (stop()) return;
     const keys = new Map(),
@@ -290,6 +306,7 @@ export async function scanFiles(files, receive, stop) {
       const data = {
         page,
         source,
+        text,
         image: canvas.toDataURL("image/jpeg", 0.96),
         rows,
       };
@@ -297,13 +314,10 @@ export async function scanFiles(files, receive, stop) {
       await receive(data);
       await new Promise((r) => setTimeout(r, 0));
     }
+    pairAnswers(batch, keys);
     for (const page of batch)
       for (const row of page.rows) {
-        const line = keys.get(
-          row.sourceId ? "id" + row.sourceId : "n" + row.number,
-        );
-        if (!line) continue;
-        row.answer = line;
+        if (!row.answer) continue;
         try {
           record(row);
         } catch {

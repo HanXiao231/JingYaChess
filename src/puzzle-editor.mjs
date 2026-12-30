@@ -1,3 +1,4 @@
+import {scanPosition} from "./scan.mjs";
 import { INITIAL_FEN, readFen, makeFen } from "./game.mjs";
 import { parsePiece } from "chessops/fen";
 import { makeSquare } from "chessops/util";
@@ -274,7 +275,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '<textarea id="startFen" rows="2">' +
       esc(doc.fen) +
       '</textarea><div class="bar081">' +
-      button("applyFen", t("应用 FEN", "Apply FEN")) +
+      button("scanPosition",t("截图录题","Scan board")) + button("applyFen", t("应用 FEN", "Apply FEN")) +
       button("paste", t("粘贴 FEN", "Paste FEN")) +
       button("copy", t("复制", "Copy")) +
       "</div><small>" +
@@ -372,6 +373,10 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '<div id="versions"></div></details></section></div>';
     paint();
   }
+  d.onpaste=d.ondrop=e=>{
+ const file=[...(e.clipboardData||e.dataTransfer).files].find(f=>f.type.startsWith("image/"))
+ if(file){e.preventDefault();e.stopPropagation();scanPosition(f=>reset(f),file)}
+ }
   function reset(f, root) {
     const setup = readFen(f.trim());
     const normalized = makeFen(setup);
@@ -498,6 +503,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
         case "game":
           reset(getGame());
           return;
+        case "scanPosition": return scanPosition(f=>reset(f));
         case "applyFen":
           reset(find("#startFen").value);
           return;

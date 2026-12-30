@@ -11,7 +11,7 @@ import { openSheet } from "./sheet-ui.mjs";
 import { topic, basket, emptyWorkspace, tools } from "./curate.mjs";
 import { solve } from "./solve.mjs";
 import { piece } from "./pieces.mjs";
-import { $, prefs, dialog } from "./ui.mjs";
+import { $, prefs, dialog, toast } from "./ui.mjs";
 import { isEnglish } from "./language.mjs";
 import {
   createElement,
@@ -116,6 +116,28 @@ export function mountTactics(pause, resume, gameFen, linked) {
         return {};
       }
     };
+  const picked=new Set()
+  function syncPicked(){
+    const add=root.querySelector("[data-act=addPicked]")
+    if(!add)return
+    add.textContent=t("加入题篮","Add to basket")+" · "+picked.size
+    add.disabled=!picked.size
+    add.title=basket(ws).name
+    root.querySelector("[data-act=clearPicked]").disabled=!picked.size
+    const checks=[...root.querySelectorAll("[data-pick]")]
+    for(const c of checks)c.checked=picked.has(+c.dataset.pick)
+    const all=$("pickPage")
+    all.disabled=!checks.length
+    all.checked=!!checks.length&&checks.every(c=>c.checked)
+    all.indeterminate=!all.checked&&checks.some(c=>c.checked)
+  }
+  root.addEventListener("change",e=>{
+    const c=e.target
+    if(c.id!=="pickPage"&&!c.dataset.pick)return
+    clearTimeout(clickTimer)
+    for(const id of c.dataset.pick?[+c.dataset.pick]:data.rows.map(r=>r.id))c.checked?picked.add(id):picked.delete(id)
+    syncPicked()
+  })
   let ws;
   let cfg = { ...defaults, ...read(key) },
     q = {
@@ -296,7 +318,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
   function card(r) {
     const show = (f) => cfg.fields.includes(f);
     return (
-      '<button class="puzzle ' +
+      '<div class="pickCard"><input type="checkbox" data-pick="'+r.id+'" aria-label="'+t('勾选','Select')+' '+id(r)+'"><button class="puzzle ' +
       (sel === r.id ? "selected" : "") +
       '" data-pid="' +
       r.id +
@@ -318,7 +340,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
           : " JingYaChess"
         : "") +
       (show("answer") ? " " + esc(r.answer) : "") +
-      "</div></button>"
+      "</div></button></div>"
     );
   }
   function drawDetail() {
@@ -393,7 +415,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
           button("banks", t("题库管理中心","Puzzle banks")+(q.banks?.length?" · "+q.banks.length:""),null,!!q.banks?.length) +
           button("forge", t("生成与审核", "Puzzle workshop")) +
           button("materials", t("教材批量录题", "Scan worksheets")) +
-          button("create", t("＋ 新建习题", "+ New puzzle")) +
+          button("create", t("＋ 新建习题", "+ New puzzle")) + '<hr class="librarySplit">' +
           button(
             "filters",
             t("筛选与抽题", "Filter and draw"),
@@ -404,11 +426,11 @@ export function mountTactics(pause, resume, gameFen, linked) {
             "sets",
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
-          button("linkLesson", t("加入教案", "Add to lesson")) +
+          folder("basket") +
           button("sheet", t("组卷与打印", "Worksheets")) +
           button("care",t("资料与维护","Data & maintenance")) +
           button("share", t("导入与分享", "Import / share")) +
-          folder("basket") +
+          button("linkLesson", t("加入教案", "Add to lesson")) +
           folder("mine") +
           folder("all") +
           button("lecture", t("战术课堂", "Classroom")) +
@@ -447,7 +469,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
               cfg.cols +
               '"></label>'
             : "") +
-          '</div><div id="puzzles">' +
+          '</div><div class="pickBar"><label><input id="pickPage" type="checkbox">'+t("全选本页","Select page")+'</label>'+button("addPicked",t("加入题篮","Add to basket"))+button("clearPicked",t("清空勾选","Clear selection"))+'</div><div id="puzzles">' +
           (data.total
             ? data.rows.map(card).join("")
             : '<div class="fault">' +
@@ -487,6 +509,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
     const folders = root.querySelector(".folders");
     if (folders) folders.scrollTop = folderTop;
     if ($("puzzles")) {
+      syncPicked();
       $("puzzles").scrollTop = scroll;
       root.querySelector("[data-act=prev]").disabled = !q.page;
       root.querySelector("[data-act=next]").disabled =
@@ -720,6 +743,19 @@ export function mountTactics(pause, resume, gameFen, linked) {
       case "sets":
       case "share":
         return tools(ws, q, current(), a, () => fetchRows());
+      case "clearPicked": picked.clear();return syncPicked()
+      case "addPicked": {
+        const set=basket(ws), prev=set.ids, ids=[...new Set([...prev,...picked])]
+        const added=ids.length-prev.length, skipped=picked.size-added
+        const copy=structuredClone(ws)
+        basket(copy).ids=ids
+        root.inert=true
+        return desk.tactics({op:"workspace",body:copy}).then(()=>{
+          set.ids=ids; picked.clear()
+          toast(t("已加入 ","Added ")+added+t(" · 跳过重复 "," · Duplicates skipped ")+skipped)
+          return q.category==="basket"?fetchRows():render()
+        }).catch(e=>alert(e.message)).finally(()=>root.inert=false)
+      }
       case "put": {
         const set = basket(ws);
         if (set.ids.includes(sel)) {

@@ -307,12 +307,32 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         throw e;
       }
     },
-    scanBatch(rows, core) {
+    scanCheck(rows,core){
+      const seen=new Map()
+      for(const {body} of db.prepare("SELECT body FROM personal").iterate()){
+        const item=JSON.parse(body)
+        const key=item.fen.split(" ").slice(0,4).join(" ")
+        if(!seen.has(key))seen.set(key,[])
+        seen.get(key).push(item)
+      }
+      return rows.map(r=>{
+        const q=core.question()
+        core.insertLine(r.fen,q.root,[],r.answer)
+        const item=core.makeRecord({fen:r.fen,questions:[q]})
+        const key=item.fen.split(" ").slice(0,4).join(" ")
+        const group=seen.get(key)||[]
+        const same=group.filter(x=>(x.questions?.[0]?.zh||"")===(r.title||""))
+        const prior=same.find(x=>x.answer===item.answer)||same[0]
+        return prior?{id:prior.id,rev:prior.rev,same:prior.answer===item.answer,answer:prior.answer,tags:prior.tags}:null
+      })
+    },
+    scanBatch(rows, core, details=false) {
+      const states=[];
       db.exec("BEGIN IMMEDIATE");
       try {
         const added = [],
           seen = db.prepare(
-            "SELECT 1 FROM personal WHERE json_extract(body,'$.fen')=? AND json_extract(body,'$.answer')=?",
+            "SELECT 1 FROM personal WHERE json_extract(body,'$.fen')=? AND json_extract(body,'$.answer')=? AND coalesce(json_extract(body,'$.questions[0].zh'),'')=?",
           );
         for (const r of rows) {
           const q = core.question();
@@ -327,7 +347,17 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             page: String(r.page),
             questions: [q],
           });
-          if (seen.get(item.fen, item.answer)) continue;
+          item.questions[0].zh=r.title||""
+          const exists=!!seen.get(item.fen,item.answer,r.title||"")
+          if(r.choice==="skip"||r.choice==="defer"){states.push(false);continue}
+          if(r.choice==="merge"){
+            const prior=JSON.parse(db.prepare("SELECT body FROM personal WHERE id=?").get(r.prior.id).body)
+            if(prior.rev!==r.prior.rev||prior.answer!==item.answer||prior.fen.split(" ").slice(0,4).join(" ")!==item.fen.split(" ").slice(0,4).join(" "))throw Error("Version conflict")
+            item.tags=[...new Set([prior.tags,item.tags].filter(Boolean).join(" ").split(/\s+/))].join(" ")
+          }
+          const skip=exists&&!["keep","merge"].includes(r.choice)
+          states.push(!skip)
+          if(skip)continue;
           added.push(this.save(item));
         }
         if (added.length)
@@ -335,7 +365,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             "INSERT OR REPLACE INTO workspace VALUES ('lastScan',?)",
           ).run(JSON.stringify(added));
         db.exec("COMMIT");
-        return added;
+        return details?{added,states}:added;
       } catch (e) {
         db.exec("ROLLBACK");
         throw e;
@@ -1131,8 +1161,9 @@ function register(ipc, app, data, interrupted) {
         return catalog.related(q.keys, q.partial || [], q.material);
       if (q.op === "approve")
         return catalog.approve(q.item, require("./puzzle-core.cjs"));
+      if(q.op==="scanCheck")return catalog.scanCheck(q.rows,require("./puzzle-core.cjs"))
       if (q.op === "scanBatch")
-        return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"));
+        return catalog.scanBatch(q.rows, require("./puzzle-core.cjs"), q.details);
       if (q.op === "undoScan") return catalog.undoScan();
       if (q.op === "bulk") return catalog.bulk(q.ids, q.changes);
       if (q.op === "undo") return catalog.undo();

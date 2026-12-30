@@ -1,3 +1,4 @@
+import { pairAnswers, pageRange, scaled, report } from "./scan-review.mjs";
 import {
   templates,
   scanFiles,
@@ -11,7 +12,7 @@ import { parseBoardFen } from "chessops/fen";
 import { arrangement } from "./recognize.mjs";
 import { isEnglish } from "./language.mjs";
 
-export async function store(single=false) {
+export async function store(single = false) {
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open("JingYaScan", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("work");
@@ -23,7 +24,10 @@ export async function store(single=false) {
       const tx = db.transaction("work", value ? "readwrite" : "readonly"),
         s = tx.objectStore("work");
       const request = value ? s.put(value, "current") : s.get("current");
-      tx.oncomplete = () => {if(single)db.close();resolve(request.result)};
+      tx.oncomplete = () => {
+        if (single) db.close();
+        resolve(request.result);
+      };
       tx.onabort = () => reject(tx.error);
     });
 }
@@ -43,6 +47,71 @@ function codes(r) {
     .replace(/\d/g, (n) => ".".repeat(+n))
     .split("")
     .map((c) => ({ code: c === "." ? "" : c }));
+}
+async function checkConflicts(rows) {
+  const found = await desk.tactics({ op: "scanCheck", rows });
+  const conflicts = found.flatMap((m, i) =>
+    m && (!m.same || (m.tags || "") !== (rows[i].tags || "")) ? [i] : [],
+  );
+  found.forEach((x, i) => {
+    if (x?.same) rows[i].choice = "skip";
+  });
+  if (!conflicts.length) return true;
+  const d = document.createElement("dialog");
+  d.style.cssText =
+    "max-width:720px;max-height:80vh;overflow:auto;padding:22px";
+  d.innerHTML =
+    "<h2>" +
+    t("核对同局同问", "Review matching questions") +
+    "</h2>" +
+    conflicts
+      .map((i) => {
+        const r = rows[i],
+          m = found[i];
+        return (
+          "<p>#" +
+          esc(r.number) +
+          " · " +
+          esc(m.answer) +
+          " → " +
+          esc(r.answer) +
+          "<br>" +
+          esc(m.tags || "—") +
+          " → " +
+          esc(r.tags || "—") +
+          ' <select data-review="' +
+          i +
+          '"><option value="defer">' +
+          t("待处理", "Defer") +
+          '</option><option value="skip">' +
+          t("跳过", "Skip") +
+          '</option><option value="keep">' +
+          t("双留", "Keep both") +
+          "</option>" +
+          (m.same
+            ? '<option value="merge">' +
+              t("合并标签另存", "Merge tags into new copy") +
+              "</option>"
+            : "") +
+          "</select></p>"
+        );
+      })
+      .join("") +
+    '<form method="dialog"><button value="cancel">' +
+    t("取消", "Cancel") +
+    '</button> <button value="ok">' +
+    t("继续", "Continue") +
+    "</button></form>";
+  document.body.append(d);
+  d.showModal();
+  await new Promise((resolve) => (d.onclose = resolve));
+  for (const select of d.querySelectorAll("select")) {
+    const i = +select.dataset.review;
+    rows[i].choice = select.value;
+    rows[i].prior = found[i];
+  }
+  d.remove();
+  return d.returnValue === "ok";
 }
 export async function materialDesk(refresh) {
   const d = document.createElement("dialog");
@@ -79,7 +148,7 @@ export async function materialDesk(refresh) {
     epoch = 0;
   const current = () => state.pages[state.p],
     row = () => current()?.rows[state.r];
-  const all = () => state.pages.flatMap((p) => p.rows);
+  const all = () => state.pages.filter((p) => !p.skip).flatMap((p) => p.rows);
   const save = async () => {
     clearTimeout(timer);
     try {
@@ -195,7 +264,13 @@ export async function materialDesk(refresh) {
             '<div class="page091">' +
             button(
               "page:" + i,
-              esc(page.source) + " · " + page.page,
+              i +
+                1 +
+                " · " +
+                (page.skip ? "⏭ " : "") +
+                esc(page.source) +
+                " · " +
+                page.page,
               i === state.p ? "chosen" : "",
             ) +
             "<div>" +
@@ -214,7 +289,19 @@ export async function materialDesk(refresh) {
             "</div></div>",
         )
         .join("") +
-      button("report", t("查看报告", "Report"));
+      button("report", t("查看报告", "Report")) +
+      button("exportReport", t("导出核对表", "Export report")) +
+      (p
+        ? "<label>" +
+          t("页序", "Pages") +
+          '<input id="rangeSpec" style="width:100%" placeholder="2-5,8" value="' +
+          (state.p + 1) +
+          '"></label>' +
+          button("range", t("跨页套框", "Apply layout")) +
+          button("skipPages", t("跳过或恢复页", "Skip / restore")) +
+          button("earlier", t("本题前移", "Move earlier")) +
+          button("later", t("本题后移", "Move later"))
+        : "");
     if (!p) {
       get("#image091").innerHTML =
         "<h2>" +
@@ -273,6 +360,12 @@ export async function materialDesk(refresh) {
           "Pick then click. Check orange squares.",
         ) +
         "</small></div>" +
+        (p.skip
+          ? t("此页不入库", "Page excluded")
+          : r.ambiguous && !r.answer
+            ? t("答案重号，请核对", "Ambiguous key")
+            : "") +
+        field("title", t("题干", "Prompt"), r.title || "") +
         field("number", t("题号", "No."), r.number) +
         field("tags", t("标签", "Tags"), r.tags) +
         field("fen", "FEN", r.fen) +
@@ -309,6 +402,8 @@ export async function materialDesk(refresh) {
     state.r = current().rows.indexOf(a);
   }
   function revise(r) {
+    r.edited = true;
+    delete r.outcome;
     r.checked = false;
     showBoard();
     later();
@@ -397,6 +492,8 @@ export async function materialDesk(refresh) {
       },
       old?.answer,
     );
+    nr.edited = true;
+    nr.title = old?.title || "";
     if (old) p.rows[state.r] = nr;
     else p.rows.push(nr);
     p.rows.sort((a, b) =>
@@ -525,15 +622,98 @@ export async function materialDesk(refresh) {
             ),
           );
         case "remove":
+          p.custom = true;
           if (r && confirm(t("移除草稿？", "Remove draft?"))) {
             p.rows.splice(state.r, 1);
             state.r = Math.max(0, state.r - 1);
           }
           break;
+        case "exportReport":
+          return await desk.save(
+            "JingYaChess-review",
+            "txt",
+            report(state.pages, problem, isEnglish()),
+            true,
+          );
+        case "earlier":
+        case "later": {
+          const dest = state.r + (k === "earlier" ? -1 : 1);
+          if (!r || !p.rows[dest]) return;
+          p.rows.splice(state.r, 1);
+          p.rows.splice(dest, 0, r);
+          state.r = dest;
+          p.custom = true;
+          break;
+        }
+        case "range":
+        case "skipPages": {
+          const skip = k === "skipPages",
+            spec = get("#rangeSpec").value;
+          const targets = pageRange(spec, state.pages.length).filter(
+            (n) =>
+              skip ||
+              (n !== state.p &&
+                !state.pages[n].skip &&
+                !state.pages[n].custom &&
+                !state.pages[n].rows.some((x) => x.checked || x.edited)),
+          );
+          if (!targets.length || (!skip && !p.rows.length))
+            return msg(t("没有可套用的未修改页", "No eligible pages"));
+          if (
+            !confirm(
+              (skip
+                ? t("切换跳过状态", "Toggle exclusion")
+                : t("用本页框替换未修改的草稿", "Replace unedited layouts")) +
+                " · " +
+                targets.map((n) => n + 1).join(", "),
+            )
+          )
+            return;
+          if (skip) {
+            for (const n of targets) state.pages[n].skip = !state.pages[n].skip;
+            break;
+          }
+          busy = true;
+          stop = false;
+          const source = get("#paper091 img"),
+            w = source.naturalWidth,
+            h = source.naturalHeight,
+            changes = [];
+          for (const n of targets) {
+            if (stop) {
+              busy = false;
+              return;
+            }
+            const page = state.pages[n],
+              img = new Image();
+            img.src = page.image;
+            await img.decode();
+            const c = document.createElement("canvas");
+            c.width = img.width;
+            c.height = img.height;
+            c.getContext("2d").drawImage(img, 0, 0);
+            const rows = p.rows.map((v, i) => {
+              const box = scaled(v.box, w, h, c.width, c.height),
+                header = readHeader(page.text || [], box);
+              return readBoard(c, box, {
+                ...header,
+                number: header.number || String(i + 1),
+              });
+            });
+            changes.push({ page, rows });
+          }
+          busy = false;
+          if (!stop)
+            for (const change of changes) change.page.rows = change.rows;
+          break;
+        }
         case "repeat": {
           const next = state.pages[state.p + 1];
           if (
             !next ||
+            next.skip ||
+            next.custom ||
+            next.rows.some((x) => x.edited || x.checked) ||
             !confirm(
               t(
                 "将框应用到下一页，替换该页草稿？",
@@ -567,6 +747,7 @@ export async function materialDesk(refresh) {
             " " +
             r.fen.split(" ").slice(1).join(" ");
           r.flip = !r.flip;
+          r.edited = true;
           r.checked = false;
           break;
         case "prev":
@@ -605,20 +786,24 @@ export async function materialDesk(refresh) {
           state = { pages: [], p: 0, r: 0 };
           break;
         case "commit": {
-          const selected = state.pages.flatMap((page) =>
-            page.rows
-              .filter((x) => x.checked && !problem(x))
-              .map(({ fen, answer, number, tags }) => ({
-                fen,
-                answer,
-                number,
-                tags,
-                source: page.source,
-                page: page.page,
-              })),
-          );
+          const selected = state.pages
+            .filter((page) => !page.skip)
+            .flatMap((page) =>
+              page.rows
+                .filter((x) => x.checked && !problem(x))
+                .map(({ fen, answer, number, tags, title }) => ({
+                  title,
+                  fen,
+                  answer,
+                  number,
+                  tags,
+                  source: page.source,
+                  page: page.page,
+                })),
+            );
           if (!selected.length)
             return msg(t("请勾选已核对的题", "Review a puzzle first"));
+          if (!(await checkConflicts(selected))) return;
           if (
             !confirm(
               t("确认存入个人题库？ ", "Import into personal library? ") +
@@ -626,11 +811,26 @@ export async function materialDesk(refresh) {
             )
           )
             return;
-          const ids = await desk.tactics({ op: "scanBatch", rows: selected });
+          const result = await desk.tactics({
+            op: "scanBatch",
+            rows: selected,
+            details: true,
+          });
+          const ids = result.added;
+          all()
+            .filter((x) => x.checked && !problem(x))
+            .forEach(
+              (x, i) =>
+                (x.outcome = result.states[i]
+                  ? t("新增", "Added")
+                  : selected[i].choice === "defer"
+                    ? t("待处理", "Deferred")
+                    : t("跳过", "Skipped")),
+            );
           changed = true;
           await save();
           return msg(
-            t("新增 / 跳过重复　", "Added / duplicates  ") +
+            t("新增 / 跳过　", "Added / skipped  ") +
               ids.length +
               " / " +
               (selected.length - ids.length),
@@ -687,17 +887,18 @@ export async function materialDesk(refresh) {
           readKey(lines, keys);
           for (const v of p.rows) {
             const info = readHeader(lines, v.box);
-            if (!v.checked) {
+            if (!v.checked && !v.edited) {
+              if (info.title) v.title = info.title;
               if (info.tags) v.tags = info.tags;
               if (info.number) v.number = info.number;
               if (info.side)
                 v.fen = v.fen.replace(/ [wb] /, " " + info.side + " ");
             }
           }
-          for (const v of all())
-            if (!v.checked && !v.answer)
-              v.answer =
-                keys.get("id" + v.sourceId) || keys.get("n" + v.number) || "";
+          pairAnswers(
+            state.pages.filter((x) => x.source === p.source),
+            keys,
+          );
           busy = false;
           break;
         }

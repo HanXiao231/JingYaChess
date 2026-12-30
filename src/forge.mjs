@@ -1,3 +1,4 @@
+import {scanPosition} from "./scan.mjs";
 import { estimate, fromEngine, settings, audit } from "./smart.mjs";
 import { controls140, save140, suggestion } from "./smart-ui.mjs";
 import {
@@ -164,7 +165,7 @@ export function forge(current, gameFen, basket, saved) {
     if (tab === "similar") {
       el("inputs9").innerHTML =
         `<h3>${t("棋盘找题", "Position lookup")}</h3>${area("fen9", "FEN", current?.fen || gameFen(), 3)}
- <div class="row7">${btn("game", t("棋谱当前盘", "Current game")) + btn("selected", t("题库选中题", "Selected puzzle")) + btn("draft", t("候选局面", "Draft position"))}</div>
+ <div class="row7">${btn("scanLookup",t("截图找题","Scan board")) + btn("game", t("棋谱当前盘", "Current game")) + btn("selected", t("题库选中题", "Selected puzzle")) + btn("draft", t("候选局面", "Draft position"))}</div>
  <div id="searchBoard9"></div><p>${t("点击格子限定局部棋形，也可选择空格。未选时查相同子力。", "Select squares including empty ones for a partial match. Otherwise compare material.")}</p>
  ${btn("search", t("精确、镜像与相似", "Search positions"), "primary")}<div id="hits9"></div>
  <hr>${field("moves9", t("待变换答案 SAN / UCI", "Line to transform"), current?.answer || "")}
@@ -657,6 +658,7 @@ export function forge(current, gameFen, basket, saved) {
           }
         el("kind9").onchange();
         return;
+      case "scanLookup": return scanPosition(f=>{el("fen9").value=f;selection.clear();searchBoard();return search().catch(e=>alert(e.message))});
       case "game":
       case "selected":
       case "draft": {
