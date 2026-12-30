@@ -12,9 +12,9 @@ const rel =
   "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const drawing = "http://schemas.openxmlformats.org/drawingml/2006/";
 const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
-async function raster(item, o, mm) {
+async function raster(item, o, mm, draw = diagram) {
   const n = Math.max(540, Math.min(2200, Math.ceil((mm * 300) / 25.4)));
-  const svg = diagram(item, o).replace(
+  const svg = draw(item, o).replace(
     "<svg ",
     '<svg width="' + n + '" height="' + n + '" ',
   );
@@ -180,6 +180,9 @@ export async function word(items, o, l, labels) {
     }
     pageParts.push(table + "</w:tbl>");
   }
+  return pack(files, images, pageParts, l);
+}
+function pack(files, images, pageParts, l) {
   const gap = para('<w:br w:type="page"/>', 2, 0.5, false, true);
   const section =
     '<w:sectPr><w:pgSz w:w="' +
@@ -201,7 +204,7 @@ export async function word(items, o, l, labels) {
       'picture"><w:body>' +
       pageParts.join(gap) +
       para("", 2, 0.5) +
-      section +
+      (l.handout ? section.replaceAll('="56"', '="680"') : section) +
       "</w:body></w:document>",
   );
   files["word/_rels/document.xml.rels"] = strToU8(
@@ -222,4 +225,68 @@ export async function word(items, o, l, labels) {
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
   );
   return zipSync(files, { level: 1 });
+}
+
+export async function handoutWord(blocks, opts, draw, progress) {
+  const files = {},
+    images = [],
+    pages = [];
+  let body = "",
+    count = 0;
+  const text = (s, size, bold = false) =>
+    String(s)
+      .split(/\r?\n/)
+      .map((v) => para(v, size, size * 0.23, bold))
+      .join("");
+  for (const block of blocks) {
+    if (block.kind === "break") {
+      pages.push(body);
+      body = "";
+      continue;
+    }
+    if (block.kind !== "figures") {
+      const heading = ["heading", "title"].includes(block.kind);
+      body += text(
+        block.text,
+        block.kind === "title" ? 32 : heading ? 26 : 20,
+        heading || block.kind === "moves",
+      );
+      continue;
+    }
+    const width = 180 / block.columns,
+      mm = Math.min(width - 7, 105);
+    body +=
+      '<w:tbl><w:tblPr><w:tblW w:w="' +
+      tw(180) +
+      '" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+      ('<w:gridCol w:w="' + tw(width) + '"/>').repeat(block.columns) +
+      "</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>";
+    for (let c = 0; c < block.columns; c++) {
+      const card = block.cards[c];
+      body +=
+        '<w:tc><w:tcPr><w:tcW w:w="' + tw(width) + '" w:type="dxa"/></w:tcPr>';
+      if (card) {
+        const id = count++;
+        progress(count);
+        files["word/media/" + id + ".png"] = await raster(card, opts, mm, draw);
+        images.push(
+          '<Relationship Id="rId' +
+            id +
+            '" Type="' +
+            rel +
+            '/image" Target="media/' +
+            id +
+            '.png"/>',
+        );
+        body +=
+          picture(id, count, mm) +
+          text(card.title, 18, true) +
+          (card.note ? text(card.note, 18) : "");
+      } else body += "<w:p/>";
+      body += "</w:tc>";
+    }
+    body += "</w:tr></w:tbl>" + para("", 2, 1);
+  }
+  pages.push(body);
+  return pack(files, images, pages, { width: 210, height: 297, handout: true });
 }

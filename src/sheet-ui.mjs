@@ -1,3 +1,4 @@
+import { openHandout } from "./handout-ui.mjs";
 import { arrange, conflict, numberLabel } from "./arrange.mjs";
 import { exchange, readSheet } from "./exchange.mjs";
 import { lecture } from "./lecture.mjs";
@@ -391,6 +392,9 @@ export async function openSheet(ids, selected, supplied, saved) {
         )
         .join("") +
       '</div><div class="canvas"></div><div class="tools">' +
+      '<button class="wide" data-sheet="handout">' +
+      t("图解答案与讲义", "Illustrated handout") +
+      "</button>" +
       (simple
         ? ""
         : tools() +
@@ -884,6 +888,7 @@ export async function openSheet(ids, selected, supplied, saved) {
     )
       checkpoint();
     if (handleLayout(a)) return;
+    if (a === "handout") return openHandout(rows, o, items);
     if (a === "lecture") return lecture(rows, rows[0]?.id);
     if (a === "exit") return d.close();
     if (a === "simple") {
