@@ -1,3 +1,5 @@
+import { estimate, fromEngine, settings, audit } from "./smart.mjs";
+import { controls140, save140, suggestion } from "./smart-ui.mjs";
 import {
   t,
   esc,
@@ -118,7 +120,7 @@ export function forge(current, gameFen, basket, saved) {
     if (tab === "generate") {
       el("inputs9").innerHTML =
         `<h3>${t("生成练习", "Create exercises")}</h3><label>${t("教学目标", "Objective")}${option("kind9", choices(themes), kind)}</label>${common}
- <div id="mate9">${check("unique9", t("仅保留唯一首着", "Unique first move only"), true)}</div>
+ ${controls140()}<div id="mate9">${check("unique9", t("仅保留唯一首着", "Unique first move only"), true)}</div>
  <details><summary>${t("子力与走法约束", "Piece and move filters")}</summary>
  <div class="form8">${num("min9", t("最少子数", "Min pieces"), 3, 2, 32) + num("max9", t("最多子数", "Max pieces"), 12, 2, 32)}
  ${field("must9", t("必有子", "Required")) + field("ban9", t("禁用子", "Forbidden"))}</div><small>${t("示例 Qr 表示白后与黑车", "Qr means white queen and black rook")}</small>
@@ -258,7 +260,7 @@ export function forge(current, gameFen, basket, saved) {
  <label>${t("答案 · 在完整编辑器中改动", "Answer · edit in full editor")}<div class="answer9">${esc(x.answer)}</div></label>
  ${area("notes9", t("解析草稿", "Draft explanation"), q.notes, 3)}
  ${field("hint9", t("提示", "Hint"), q.hint) + num("difficulty9", t("教学难度", "Level"), q.difficulty, 1, 10)}
- <div class="row7">${btn("engine", t("引擎复核", "Stockfish")) + btn("edit", t("完整编辑器", "Full editor"))}</div><div id="engine9"></div>
+ ${suggestion(x)}<div class="row7">${btn("engine", t("引擎复核", "Stockfish")) + btn("edit", t("完整编辑器", "Full editor"))}</div><div id="engine9"></div>
  <div class="approve9">${check("confirm9", t("已核对棋盘、解答和解析", "I checked the board, solution and notes"))}
  <div class="row7">${btn("remove", t("丢弃", "Discard")) + btn("approve", t("确认入库", "Approve & save"), "primary")}</div></div>`;
     find("[data-do=approve]").disabled = true;
@@ -309,6 +311,8 @@ export function forge(current, gameFen, basket, saved) {
           "Conflicting piece constraints or invalid symbols",
         ),
       );
+    const band = val("range140"),
+      cfg = settings();
     const before = drafts.length,
       until = performance.now() + 6000;
     let last = "";
@@ -337,7 +341,16 @@ export function forge(current, gameFen, basket, saved) {
         last = e.message;
         continue;
       }
-      if (x) add(x);
+      if (x) {
+        const { level } = estimate(x, cfg.weights);
+        if (
+          band &&
+          band !== (level <= 3 ? "easy" : level <= 7 ? "mid" : "hard")
+        )
+          continue;
+        if (!opts.level) x.questions[0].difficulty = level;
+        add(x);
+      }
     }
     const n = drafts.length - before;
     msg(
@@ -498,10 +511,138 @@ export function forge(current, gameFen, basket, saved) {
       return work(a === "generate" ? generate : mine, true);
     }
     switch (a) {
+      case "save140":
+      case "default140":
+        save140(el, a === "default140");
+        show();
+        return msg(
+          t(
+            "设置已保存，已有草稿保留原难度",
+            "Saved. Existing draft levels preserved.",
+          ),
+        );
+      case "apply140":
+        x.questions[0].difficulty = estimate(x, settings().weights).level;
+        store();
+        show();
+        return;
+      case "smartDraft": {
+        const cfg = save140(el);
+        const source = val("from140"),
+          limit = +val("plies140"),
+          gap = on("gap140"),
+          range = val("range140");
+        if (!el("amount9").reportValidity()) return;
+        const ids = basket.slice(0, +val("amount9"));
+        if (source === "basket" && !ids.length)
+          return msg(t("题篮为空", "Basket is empty"));
+        return work(async () => {
+          const list = [];
+          if (source === "basket") {
+            for (let page = 0; page < Math.ceil(ids.length / 24); page++) {
+              list.push(
+                ...(
+                  await desk.tactics({ category: "basket", ids, page })
+                ).rows.map((r) => r.fen),
+              );
+            }
+          } else
+            list.push(
+              source === "game"
+                ? gameFen()
+                : source === "fen"
+                  ? val("position140")
+                  : current?.fen,
+            );
+          let added = 0,
+            last = "";
+          for (const [i, f] of list.entries()) {
+            if (cancel || drafts.length >= 80) break;
+            msg(t("正在分析局面 ", "Analyzing ") + (i + 1) + "/" + list.length);
+            try {
+              if (!f || position(f).isEnd())
+                throw Error(
+                  t("请选择可继续行棋的局面", "Choose a playable position"),
+                );
+              const rows = await desk.puzzleAnalysis({ ...cfg, position: f });
+              if (cancel) break;
+              const item = fromEngine(f, rows, limit, gap, cfg.weights);
+              const n = item.questions[0].difficulty;
+              if (
+                range &&
+                range !== (n <= 3 ? "easy" : n <= 7 ? "mid" : "hard")
+              )
+                throw Error(t("不在估算难度范围", "Outside level range"));
+              item.title =
+                t("引擎题 · ", "Engine draft · ") +
+                (themes[item.tags]?.[+isEnglish()] ||
+                  t("实战计算", "Calculation"));
+              if (add(item)) added++;
+              else last = t("候选中已存在", "Already in drafts");
+            } catch (err) {
+              last = err.message;
+            }
+          }
+          msg(
+            (cancel ? t("已停止 · ", "Stopped · ") : "") +
+              t("新增待审草稿 ", "New drafts ") +
+              added +
+              "/" +
+              list.length +
+              " · " +
+              (drafts.length >= 80
+                ? t("草稿已满", "Draft limit reached")
+                : last || t("请核对主线和题型", "Check the line and motif")),
+          );
+        }, true);
+      }
+      case "audit140":
+        return work(async () => {
+          const cfg = {
+            depth: 12,
+            ms: 1500,
+            multi: 3,
+            tolerance: 0.3,
+            ...settings(),
+          };
+          const report = await audit(
+            x,
+            cfg,
+            (j) => desk.puzzleAnalysis(j),
+            () => cancel,
+            (n, total) => msg(t("逐着复核 ", "Reviewing ") + n + "/" + total),
+          );
+          if (cancel) return msg(t("已停止", "Stopped"));
+          el("engine9").textContent = report
+            .map(
+              (r, i) =>
+                i +
+                1 +
+                ". " +
+                r.san +
+                " · " +
+                (r.ok === true
+                  ? t("符合", "Accepted")
+                  : r.ok === false
+                    ? t("有差异", "Differs")
+                    : t("待教师判断", "Review")) +
+                " · " +
+                (r.best || "—") +
+                " d" +
+                (r.depth || "—"),
+            )
+            .join("\n");
+          msg(
+            t("复核完成，差异或待定 ", "Differences or uncertain moves: ") +
+              report.filter((r) => r.ok !== true).length +
+              t("，原答案未改动", ". Solution unchanged."),
+          );
+        });
       case "template": {
         const data = {};
         for (const e of el("inputs9").querySelectorAll("input,select"))
-          data[e.id] = e.type === "checkbox" ? e.checked : e.value;
+          if (e.id !== "position140")
+            data[e.id] = e.type === "checkbox" ? e.checked : e.value;
         localStorage.setItem("jyGenOptions094", JSON.stringify(data));
         find("[data-do=load]").disabled = false;
         return msg(t("已保存生成模板", "Preset saved"));
@@ -594,6 +735,7 @@ export function forge(current, gameFen, basket, saved) {
           const rows = await desk.puzzleAnalysis({
             position: x.fen,
             depth: 14,
+            ...settings(),
           });
           if (cancel) return msg(t("已停止", "Stopped"));
           el("engine9").textContent = rows

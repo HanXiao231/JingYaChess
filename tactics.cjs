@@ -1046,7 +1046,9 @@ function register(ipc, app, data, interrupted) {
     busy = true;
     let worker;
     try {
-      require("./puzzle-core.cjs").position(job.position);
+      const core=require("./puzzle-core.cjs"), start=core.position(job.position);
+      const restrict=job.restrict?.map(u=>core.decode(start,u).uci);
+      if(restrict&&(restrict.length!==2||restrict[0]===restrict[1]))throw Error("Invalid candidate pair");
       return await new Promise((resolve, reject) => {
         cancelAnalysis = () => {
           worker?.stop();
@@ -1070,9 +1072,9 @@ function register(ipc, app, data, interrupted) {
           id: 1,
           position: job.position,
           ...care.limits(),
-          multi: 5,
+          multi: restrict?2:job.multi||5,restrict,
           depth: job.depth || 14,
-          ms: 1500,
+          ms: Math.max(250,Math.min(5000,Number(job.ms)||1500)),
         });
       });
     } finally {

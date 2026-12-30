@@ -88,6 +88,7 @@ class Engine {
       position: job.position,
       threads: clamp(job.threads, 1, Math.min(threads,limit.threads)),
       hash: clamp(job.hash, 16, Math.min(hash,limit.hash)),
+      restrict: Array.isArray(job.restrict)&&job.restrict.length===2&&job.restrict.every(u=>typeof u==="string"&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))?job.restrict.join(" "):"",
       multi: clamp(job.multi, 1, 8),
       depth: clamp(job.depth, 1, 40),
       ms: clamp(job.ms, 100, 120000),
@@ -118,7 +119,7 @@ class Engine {
     this.pending = null;
     this.wait("search", j.ms + 6000);
     this.send("position fen " + j.position);
-    this.send("go depth " + j.depth + " movetime " + j.ms);
+    this.send("go depth " + j.depth + " movetime " + j.ms + (j.restrict?" searchmoves "+j.restrict:""));
   }
   line(line) {
     if (line.startsWith("id name ")) this.name = line.slice(8, 90);

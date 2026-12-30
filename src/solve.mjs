@@ -1,3 +1,4 @@
+import { compare, settings, normalizeRows } from "./smart.mjs";
 import {
   question,
   insertLine,
@@ -11,13 +12,19 @@ import { destinations } from "./game.mjs";
 import { prefs } from "./ui.mjs";
 import { makeSquare, parseSquare } from "chessops/util";
 import { makeFen } from "chessops/fen";
-import { grade, engineGrade } from "./judging.mjs";
+import { grade } from "./judging.mjs";
 const cache = new Map();
 async function analyze(pos, depth) {
   const position = makeFen(pos.toSetup()),
-    key = position + "|" + depth;
+    cfg = settings(),
+    key = [position, depth, cfg.multi, cfg.ms].join("|");
   if (!cache.has(key)) {
-    const result = await desk.puzzleAnalysis({ position, depth });
+    const result = await desk.puzzleAnalysis({
+      position,
+      depth,
+      multi: cfg.multi,
+      ms: cfg.ms,
+    });
     if (cache.size >= 100) cache.delete(cache.keys().next().value);
     cache.set(key, result);
   }
@@ -134,6 +141,7 @@ export function solve(row, updated) {
         ["delay", "延迟 0.5 秒", "Delay"],
         ["both", "自行走双方", "Both sides"],
         ["random", "随机防守", "Random"],
+        ["strong", "引擎首选防守", "Engine defense"],
         ["key", "重点路线", "Key line"],
       ]) +
       "</div>" +
@@ -149,11 +157,14 @@ export function solve(row, updated) {
       menu(
         "depth082",
         [8, 12, 16, 20].map((n) => [n, "深度 " + n, "Depth " + n]),
-        12,
+        settings().depth || 12,
       ) +
       menu(
         "tol082",
-        [0, 0.1, 0.3, 0.5, 1].map((n) => [n, "容差 " + n, "Tolerance " + n]),
+        [...new Set([0, 0.1, 0.3, 0.5, 1, settings().tolerance ?? 0])]
+          .sort((a, b) => a - b)
+          .map((n) => [n, "容差 " + n, "Tolerance " + n]),
+        settings().tolerance ?? 0,
       ) +
       button("verify", t("分析", "Analyze")) +
       '</div><div id="engine082"></div><div id="accept082"></div></details></section></div>';
@@ -327,6 +338,51 @@ export function solve(row, updated) {
       !defense &&
       !done &&
       mode !== "show" &&
+      kind === "strong" &&
+      alternates().length
+    ) {
+      const initial = pos,
+        at = history.length;
+      const valid = () =>
+        d.open &&
+        pos === initial &&
+        history.length === at &&
+        !trial &&
+        find("#reply082").value === "strong";
+      feedback = t("引擎正在选择防守…", "Choosing a defense…");
+      paint();
+      analyze(initial, +find("#depth082").value)
+        .then((rows) => {
+          if (!valid()) return;
+          const top = normalizeRows(initial, rows)[0];
+          const i =
+            top?.rank === 1
+              ? alternates().findIndex(
+                  (m) => decode(initial, m.uci).uci === top.pv[0],
+                )
+              : -1;
+          if (i >= 0) return reply(i);
+          feedback = t(
+            "引擎首选不在预设路线内，请手动选择防守。",
+            "Top defense unavailable in this tree. Choose manually.",
+          );
+          paint();
+        })
+        .catch(() => {
+          if (valid()) {
+            feedback = t(
+              "引擎不可用，请手动选择防守。",
+              "Engine unavailable. Choose manually.",
+            );
+            paint();
+          }
+        });
+      return;
+    }
+    if (
+      !defense &&
+      !done &&
+      mode !== "show" &&
       alternates().length &&
       ["auto", "delay", "random", "key"].includes(kind)
     ) {
@@ -358,8 +414,20 @@ export function solve(row, updated) {
     if (mode === "engine") {
       feedback = t("分析中…", "Analyzing…");
       paint();
-      const rows = await analyze(pos, +find("#depth082").value);
-      m.ok = engineGrade(rows, m.uci, +find("#tol082").value);
+      const depth = +find("#depth082").value,
+        tolerance = +find("#tol082").value;
+      const rows = await analyze(pos, depth);
+      if (!d.open || m !== trial) return;
+      const result = await compare(pos, m.uci, rows, tolerance, (restrict) =>
+        desk.puzzleAnalysis({
+          position: makeFen(pos.toSetup()),
+          depth,
+          ms: settings().ms,
+          restrict,
+        }),
+      );
+      if (!d.open || m !== trial) return;
+      m.ok = result.ok;
     }
     m.graded = true;
     if (m.ok === true) return advance(m);

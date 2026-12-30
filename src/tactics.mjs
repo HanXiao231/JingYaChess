@@ -1,3 +1,4 @@
+import {levelForRow} from "./smart.mjs";
 import {bankCenter} from "./bank.mjs";
 import {careCenter} from "./care.mjs";
 import { forge } from "./forge.mjs";
@@ -284,7 +285,7 @@ export function mountTactics(pause, resume, gameFen) {
                   "JingYaChess · Original starter set",
                 )) +
           "</small><small>" +
-          esc(r.status || "") +
+          esc(levelForRow(r,isEnglish())) + " · " + esc(r.status || "") +
           " · " +
           t("已用 ", "Used ") +
           r.used +

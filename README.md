@@ -4,11 +4,13 @@
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
+[1.4.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.4.0) adds engine drafts from positions and baskets, adjustable teaching levels and move-by-move review. [Workshop guide](docs/战术系统/1.4.0.md) · [Illustrated handouts](docs/战术系统/1.3.0.md) · [Worksheet layouts](docs/战术系统/1.2.0.md)
+
 [1.1.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.1.0) adds nested folders, portable filters and balanced draws with class history. [Try the 20-puzzle recipe](docs/战术系统/1.1.0.md).
 
 The [1.0.1 acceptance build](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) fixes portable courses, bank metadata, move annotations and worksheet privacy. Download [30,000 Lichess puzzles (CC0)](https://github.com/HanXiao231/JingYaChess/releases/download/v1.0.1/JingYaChess-Lichess-30000-v1.jybank) and drop the file into Tactics.
 
-**Interface language** — Version 0.7.1 uses Simplified Chinese. The [1.0.1 classroom preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) adds [worksheet exchange, backups and migration](docs/战术系统/1.0.1.md) alongside offline generation, PGN mining, teacher review and course planning. It retains nine offline modes, including anonymous puzzle rush. It includes a dedicated Tactics classroom with comparison, multi-board practice, ink, attack maps and worksheet creation. It also supports per-puzzle captions, checkbox filters, offline worksheet scanning, editable Word worksheets, PDF export and drag-to-solve. It includes puzzle authoring, on-board solving and balanced draws from 64 original puzzles and 9,936 [Lichess puzzles](https://database.lichess.org/#puzzles) (CC0). To try it, choose the 1.1.0 pre-release under [All releases](https://github.com/HanXiao231/JingYaChess/releases), extract it separately and open Tactics. Simplified Chinese is the default. Use Settings → Language for English. Some older tools and messages still use Chinese.
+**Interface language** — Version 0.7.1 uses Simplified Chinese. The [1.0.1 classroom preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) adds [worksheet exchange, backups and migration](docs/战术系统/1.0.1.md) alongside offline generation, PGN mining, teacher review and course planning. It retains nine offline modes, including anonymous puzzle rush. It includes a dedicated Tactics classroom with comparison, multi-board practice, ink, attack maps and worksheet creation. It also supports per-puzzle captions, checkbox filters, offline worksheet scanning, editable Word worksheets, PDF export and drag-to-solve. It includes puzzle authoring, on-board solving and balanced draws from 64 original puzzles and 9,936 [Lichess puzzles](https://database.lichess.org/#puzzles) (CC0). To try it, choose the 1.4.0 pre-release under [All releases](https://github.com/HanXiao231/JingYaChess/releases), extract it separately and open Tactics. Simplified Chinese is the default. Use Settings → Language for English. Some older tools and messages still use Chinese.
 
 ### Download and run
 
@@ -43,6 +45,8 @@ Screenshot recognition uses local templates generated from original SVG pieces a
 ---
 
 ## 简体中文
+
+[1.4.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.4.0) 新增局面与题篮智能出题、可调教学难度和逐着复核。[出题指南](docs/战术系统/1.4.0.md) · [图解讲义](docs/战术系统/1.3.0.md) · [组卷排版](docs/战术系统/1.2.0.md)
 
 [1.1.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.1.0) 新增多级目录、筛选方案分享、分主题抽题与班级排重。[查看 20 题混合组卷示例](docs/战术系统/1.1.0.md)。
 
