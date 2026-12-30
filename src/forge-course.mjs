@@ -49,6 +49,99 @@ function builtIns() {
     ],
   };
 }
+const idsFor = (c) => [...new Set(c.units.flatMap((u) => u.sets.flat()))];
+async function currentRefs(c, ids = idsFor(c)) {
+  const refs = await desk.bank("courseRows", { ids });
+  const stale = ids.filter(
+    (id) => c.checks?.[id] && c.checks[id] !== refs[id].digest,
+  );
+  if (stale.length)
+    throw Error(
+      t(
+        "题目已变动，请核对后移除并重新追加：",
+        "Changed puzzle. Review, unlink and reassign: ",
+      ) + stale.slice(0, 8).join(", "),
+    );
+  return refs;
+}
+export async function portableCourse(c) {
+  const refs = await currentRefs(c);
+  const text = JSON.stringify({
+    version: 2,
+    courses: [{ name: c.name, units: c.units }],
+    puzzles: refs,
+  });
+  if (new TextEncoder().encode(text).length > 32e6)
+    throw Error(t("超过 32 MB，请拆分课程", "Split courses above 32 MB"));
+  return text;
+}
+export async function importCourse(raw, available) {
+  if (![1, 2].includes(raw?.version))
+    throw Error(t("课程版本无效", "Invalid course version"));
+  const copy = courseData({ version: 1, courses: raw.courses });
+  if (copy.courses.length > available)
+    throw Error(t("最多 50 个课程", "Maximum 50 courses"));
+  const ids = [...new Set(copy.courses.flatMap(idsFor))];
+  if (!ids.length) return copy;
+  if (raw.version === 1) {
+    if (
+      !confirm(
+        t(
+          "旧版课程只有本地题号，换电脑或迁移题库可能串题。仅在原题库中继续，并在上课前核对每题。确定继续？",
+          "Legacy courses contain local IDs only. Continue only with the original library and check every puzzle before teaching. Continue?",
+        ),
+      )
+    )
+      return null;
+    const refs = await desk.bank("courseRows", { ids });
+    for (const c of copy.courses)
+      c.checks = Object.fromEntries(
+        idsFor(c).map((id) => [id, refs[id].digest]),
+      );
+    return copy;
+  }
+  const entries = ids.map((id) => {
+    const ref = raw.puzzles?.[id];
+    if (!ref?.item || typeof ref.digest !== "string")
+      throw Error(t("课程缺少题目数据 #", "Missing course data #") + id);
+    return { id, item: ref.item, digest: ref.digest };
+  });
+  let result = await desk.bank("matchCourse", { entries });
+  if (result.missing) {
+    if (
+      !confirm(
+        t("本机缺少或已停用的习题数为 ", "Missing or disabled puzzles: ") +
+          result.missing +
+          t(
+            "。是否将所缺习题作为独立题库安装并追加课程？取消则不导入。",
+            ". Install missing puzzles as a separate bank and append the course? Cancel to skip.",
+          ),
+      )
+    )
+      return null;
+    result = await desk.bank("matchCourse", {
+      entries,
+      name: copy.courses[0].name,
+      install: true,
+    });
+  }
+  for (const c of copy.courses) {
+    c.checks = {};
+    for (const u of c.units)
+      u.sets = u.sets.map((set) => [
+        ...new Set(
+          set.map((id) => {
+            const mapped = result.mapped[id];
+            if (!mapped) throw Error(t("无法匹配题目", "Unresolved puzzle"));
+            c.checks[mapped] = raw.puzzles[id].digest;
+            return mapped;
+          }),
+        ),
+      ]);
+  }
+  return courseData(copy);
+}
+
 export function coursePanel(root, basket, msg) {
   let doc = localStorage.getItem(store)
       ? courseData(JSON.parse(localStorage.getItem(store)))
@@ -60,10 +153,10 @@ export function coursePanel(root, basket, msg) {
     const c = doc.courses[i],
       u = c.units[j];
     root.innerHTML = `<div><h3>${t("课程体系", "Curriculum")}</h3><div class="row7"><select id="course9">${doc.courses.map((r, n) => `<option value="${n}" ${i === n ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
- ${btn("export", t("导出", "Export"))}</div>
+ ${btn("export", t("导出课程（含答案）", "Export with answers"))}</div>
  <div class="row7"><input id="new9" maxlength="120" placeholder="${t("输入新名称", "New name")}">${btn("newCourse", t("新课程", "New course")) + btn("newUnit", t("加知识点", "Add unit"))}</div>
  <label>${t("导入课程副本 · JSON 文本", "Import copies · JSON text")}<input type="file" id="courseFile9" accept=".txt,.json"></label>
- <p>${t("导出包括名称、顺序和题号，不含题目正文。请在同一题库下使用。", "Exports contain names, order and IDs. Use with the same puzzle library.")}</p>
+ <p>${t("新版课程可跨电脑使用，包含题目、答案及公开解析，不含私人备注。请先核对手填内容，仅与教师分享。", "Portable courses include puzzles, answers and explanations without private notes. Review free text before sharing with teachers.")}</p>
  <div class="units9">${c.units.map((v, n) => btn("unit:" + n, n + 1 + " · " + esc(v.name), n === j ? "chosen" : "")).join("")}</div></div><div>
  ${
    !u
@@ -110,10 +203,13 @@ export function coursePanel(root, basket, msg) {
       }
       if (target.id === "courseFile9" && target.files[0]) {
         const f = target.files[0];
-        if (f.size > 2e6) throw Error("2 MB maximum");
-        const copy = courseData(
+        target.value = "";
+        if (f.size > 32e6) throw Error("32 MB maximum");
+        const copy = await importCourse(
           JSON.parse((await f.text()).replace(/^\uFEFF/, "")),
+          50 - doc.courses.length,
         );
+        if (!copy) return;
         i = doc.courses.length;
         j = 0;
         doc.courses.push(...copy.courses);
@@ -127,11 +223,7 @@ export function coursePanel(root, basket, msg) {
         name = find("#new9").value.trim(),
         n = +k;
       if (a === "export")
-        return desk.save(
-          c.name,
-          "txt",
-          JSON.stringify({ version: 1, courses: [c] }, null, 2),
-        );
+        return desk.save(c.name, "txt", await portableCourse(c));
       if (a === "unit") {
         j = n;
         return view();
@@ -169,12 +261,19 @@ export function coursePanel(root, basket, msg) {
       if (a === "assign") {
         if (!basket.length)
           return msg(t("当前题篮为空", "The basket is empty"));
-        u.sets[n] = [...new Set([...u.sets[n], ...basket])];
+        const assigned = [...new Set([...u.sets[n], ...basket])];
+        if (assigned.length > 200)
+          throw Error(t("每组最多 200 题", "Maximum 200 puzzles per set"));
+        const refs = await currentRefs(c, basket);
+        c.checks ??= {};
+        for (const id of basket) c.checks[id] = refs[id].digest;
+        u.sets[n] = assigned;
       }
       if (a === "unlink") u.sets[n] = u.sets[n].filter((x) => x !== +id);
       if (a === "paper" || a === "teach") {
         const ids = u.sets[n];
         if (!ids.length) return msg(t("请先追加题篮", "Append puzzles first"));
+        await currentRefs(c, ids);
         if (a === "paper") return openSheet(ids);
         const rows = [];
         for (let page = 0; page * 24 < ids.length; page++)

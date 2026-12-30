@@ -1,3 +1,5 @@
+import { project } from "./share.cjs";
+import * as puzzleCore from "./puzzle-core.mjs";
 import { zipSync, strToU8 as bytes } from "fflate";
 import { makeRecord, decode, position } from "./puzzle-core.mjs";
 import { layout } from "./worksheet.mjs";
@@ -74,7 +76,32 @@ function workbook(table) {
 export function exchange(format, rows, items, o, en, html) {
   if (format === "jyws") {
     if (!o.teacher) throw Error("仅教师卷 / Teacher only");
-    return bytes(JSON.stringify({ type: "JingYaSheet1", rows, options: o }));
+    const safeRows = rows.map((r) => {
+      const value = project(r, puzzleCore, true);
+      const { id, printLabel } = r;
+      return {
+        id,
+        printLabel,
+        fen: value.fen,
+        answer: value.answer,
+        side: value.side,
+        category: value.questions
+          ? "shared"
+          : value.sourceId
+            ? "lichess"
+            : "shared",
+        body: value.questions ? JSON.stringify(value) : null,
+        meta: JSON.stringify(value.questions ? { tags: value.tags } : value),
+      };
+    });
+    const options = {};
+    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode orientation title dark copies size landscape header footer".split(
+      " ",
+    ))
+      if (Object.hasOwn(o, k)) options[k] = o[k];
+    return bytes(
+      JSON.stringify({ type: "JingYaSheet1", rows: safeRows, options }),
+    );
   }
   const head = en
     ? ["No.", "Turn", "Theme", "FEN", "Question", "Answer"]

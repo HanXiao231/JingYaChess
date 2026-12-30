@@ -294,7 +294,7 @@ export async function openSheet(ids, selected, supplied, saved) {
             k +
             '">' +
             (k === "jyws"
-              ? t("可编辑试卷（含答案）", "Editable • includes answers")
+              ? t("教师试卷（含答案，已脱敏）", "Teacher copy • answers included")
               : k.toUpperCase()) +
             "</option>",
         )
@@ -303,8 +303,8 @@ export async function openSheet(ids, selected, supplied, saved) {
       btn("exchange", t("导出文件", "Export file")) +
       "<small>" +
       t(
-        " 可编辑试卷请切到教师答案。",
-        " Editable files require teacher view.",
+        " JYWS 保留答案、题干、解析及公开来源，排除私注和使用记录。请核对手填内容，勿发给学生。",
+        " JYWS includes answers, prompts, explanations and public sources. Private notes and usage are removed. Check free text. Keep for teachers.",
       ) +
       "</small></details>" +
       '<details id="library090"><summary>' +

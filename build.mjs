@@ -21,6 +21,7 @@ if (process.argv.includes("--dist")) {
   });
 }
 fs.mkdirSync(out + "/src", { recursive: true });
+fs.copyFileSync("src/share.cjs", out + "/src/share.cjs");
 fs.copyFileSync("src/topics.cjs", out + "/src/topics.cjs");
 catalog.buildCatalog(out + "/starter.sqlite", [
   ...JSON.parse(fs.readFileSync("src/starter.json", "utf8")),

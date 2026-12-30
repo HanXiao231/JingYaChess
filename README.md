@@ -4,9 +4,9 @@
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
-The [1.0.0 acceptance build](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.0) supports portable puzzle banks. Download [30,000 Lichess puzzles (CC0)](https://github.com/HanXiao231/JingYaChess/releases/download/v1.0.0/JingYaChess-Lichess-30000-v1.jybank) and drop the file into Tactics.
+The [1.0.1 acceptance build](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) fixes portable courses, bank metadata, move annotations and worksheet privacy. Download [30,000 Lichess puzzles (CC0)](https://github.com/HanXiao231/JingYaChess/releases/download/v1.0.1/JingYaChess-Lichess-30000-v1.jybank) and drop the file into Tactics.
 
-**Interface language** — Version 0.7.1 uses Simplified Chinese. The [1.0.0 classroom preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.0) adds [worksheet exchange, backups and migration](docs/战术系统/1.0.0.md) alongside offline generation, PGN mining, teacher review and course planning. It retains nine offline modes, including anonymous puzzle rush. It includes a dedicated Tactics classroom with comparison, multi-board practice, ink, attack maps and worksheet creation. It also supports per-puzzle captions, checkbox filters, offline worksheet scanning, editable Word worksheets, PDF export and drag-to-solve. It includes puzzle authoring, on-board solving and balanced draws from 64 original puzzles and 9,936 [Lichess puzzles](https://database.lichess.org/#puzzles) (CC0). To try it, choose the 1.0.0 pre-release under [All releases](https://github.com/HanXiao231/JingYaChess/releases), extract it separately and open Tactics. Simplified Chinese is the default. Use Settings → Language for English. Some older tools and messages still use Chinese.
+**Interface language** — Version 0.7.1 uses Simplified Chinese. The [1.0.1 classroom preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) adds [worksheet exchange, backups and migration](docs/战术系统/1.0.1.md) alongside offline generation, PGN mining, teacher review and course planning. It retains nine offline modes, including anonymous puzzle rush. It includes a dedicated Tactics classroom with comparison, multi-board practice, ink, attack maps and worksheet creation. It also supports per-puzzle captions, checkbox filters, offline worksheet scanning, editable Word worksheets, PDF export and drag-to-solve. It includes puzzle authoring, on-board solving and balanced draws from 64 original puzzles and 9,936 [Lichess puzzles](https://database.lichess.org/#puzzles) (CC0). To try it, choose the 1.0.1 pre-release under [All releases](https://github.com/HanXiao231/JingYaChess/releases), extract it separately and open Tactics. Simplified Chinese is the default. Use Settings → Language for English. Some older tools and messages still use Chinese.
 
 ### Download and run
 
@@ -44,9 +44,9 @@ Screenshot recognition uses local templates generated from original SVG pieces a
 
 ### 静雅棋境 · Windows x64
 
-[1.0.0 教师验收版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.0) 支持分享独立题库，下载 [Lichess 3 万题扩展包](https://github.com/HanXiao231/JingYaChess/releases/download/v1.0.0/JingYaChess-Lichess-30000-v1.jybank) 后拖入软件即可预览并确认导入。
+[1.0.1 教师验收版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) 修复跨机课程、题库标签、重点着及试卷隐私问题，下载 [Lichess 3 万题扩展包](https://github.com/HanXiao231/JingYaChess/releases/download/v1.0.1/JingYaChess-Lichess-30000-v1.jybank) 后拖入软件即可预览并确认导入。
 
-静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，[1.0.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.0) 新增[试卷交换、备份恢复和迁移](docs/战术系统/1.0.0.md)，保留离线生成、实战 PGN 提取、教师审核和课程编排，保留九种训练模式，支持战术课堂、双盘对照、多盘、手写、攻防演示和课堂组卷，支持逐题标签、组合筛选、教材扫描、Word 和 PDF 组卷、编题、拖动走棋和按条件抽题，含 64 道原创题和 9,936 道 [Lichess 开放题](https://database.lichess.org/#puzzles)（CC0），可在「设置 → 语言」切换英文。部分旧工具和提示仍为中文。请在「全部版本」中选择预览版，单独解压，保留原目录。
+静雅棋境是一款离线国际象棋教学软件，支持棋谱分析、课堂演示、手写标记和截图导入。0.7.1 使用简体中文界面，[1.0.1 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.0.1) 新增[试卷交换、备份恢复和迁移](docs/战术系统/1.0.1.md)，保留离线生成、实战 PGN 提取、教师审核和课程编排，保留九种训练模式，支持战术课堂、双盘对照、多盘、手写、攻防演示和课堂组卷，支持逐题标签、组合筛选、教材扫描、Word 和 PDF 组卷、编题、拖动走棋和按条件抽题，含 64 道原创题和 9,936 道 [Lichess 开放题](https://database.lichess.org/#puzzles)（CC0），可在「设置 → 语言」切换英文。部分旧工具和提示仍为中文。请在「全部版本」中选择预览版，单独解压，保留原目录。
 
 [English](#top)
 

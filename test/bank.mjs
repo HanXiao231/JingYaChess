@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import bank from "../bank.cjs";
 import * as core from "../src/lichess.mjs";
 import z from "node:zlib";
-const exe = path.resolve("release/静雅棋境-1.0.0/静雅棋境.exe");
+const exe = path.resolve("release/静雅棋境-1.0.1/静雅棋境.exe");
 const root = fs.mkdtempSync(path.resolve(".build/bank-"));
 const input = path.resolve("release/JingYaChess-Lichess-30000-v1.jybank"),
   copy = root + "/copy.jybank",

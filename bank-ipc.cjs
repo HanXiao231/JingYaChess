@@ -64,9 +64,44 @@ module.exports = (ipc, app, state, stop) => {
     if (!catalog) throw Error("Open Tactics first");
     const db = catalog.banks;
     if (op === "list") return db.list();
+    if (op === "impact")
+      return db.impact(
+        q.id,
+        q.courses,
+        (catalog.workspace()?.sets || []).flatMap((s) => s.ids),
+      );
     if (busy || importing) throw Error("请等待导入完成 / Import in progress");
     busy = true;
     try {
+      if (op === "courseRows")
+        return db.courseRows(q.ids, require("./puzzle-core.cjs"));
+      if (op === "matchCourse") {
+        const core = require("./puzzle-core.cjs");
+        const match = db.matchCourse(q.entries, core);
+        if (!q.install || !match.missing.length)
+          return { mapped: match.mapped, missing: match.missing.length };
+        const { pack, unpack } = require("./bank.cjs");
+        const meta = {
+          name: "课程 / Course · " + String(q.name).slice(0, 65),
+          id: randomUUID(),
+          author: "",
+          version: 1,
+        };
+        const bundle = unpack(
+          pack(
+            meta,
+            match.missing.map((x) => x.item),
+          ),
+          core,
+        );
+        stop();
+        care.backup(catalog, "import");
+        db.change("install", meta.id, bundle, core);
+        const after = db.matchCourse(q.entries, core);
+        if (after.missing.length)
+          throw Error("无法匹配课程题目 / Unresolved course");
+        return { mapped: after.mapped, missing: 0 };
+      }
       if (op === "preview") {
         preview = null;
         let source = q.path;
@@ -90,7 +125,15 @@ module.exports = (ipc, app, state, stop) => {
         const parsed = await run({ file: source });
         const token = randomUUID();
         preview = { ...parsed, dir, token };
-        return { ...parsed.info, token };
+        return {
+          ...parsed.info,
+          token,
+          repair: db.repair(parsed),
+          personal: db.personalMatches(
+            parsed.items,
+            require("./puzzle-core.cjs"),
+          ),
+        };
       }
       if (op === "export") {
         const prev = db.list().find((x) => x.id === q.update);
@@ -128,13 +171,26 @@ module.exports = (ipc, app, state, stop) => {
           op === "install" &&
           db.list().some((x) => x.id === id && x.digest === preview.info.digest)
         ) {
+          if (q.repair && db.repair(preview)) {
+            stop();
+            care.backup(catalog, "batch");
+            const repaired = db.repair(preview, true);
+            preview = null;
+            return { repaired };
+          }
           preview = null;
           return { duplicate: true };
         }
         stop();
         if (op !== "toggle")
           care.backup(catalog, op === "install" ? "import" : "batch");
-        const result = db.change(op, id, preview);
+        const result = db.change(
+          op,
+          id,
+          preview,
+          require("./puzzle-core.cjs"),
+          q.separate === true,
+        );
         if (op === "install") preview = null;
         return result;
       }

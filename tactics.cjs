@@ -30,7 +30,7 @@ function buildCatalog(file, rows) {
     db.close();
   }
 }
-function openCatalog(dir, file, readOnly = false) {
+function openCatalog(dir, file, readOnly = false, core) {
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(file)) throw Error("Missing catalog");
   const db = new DatabaseSync(path.join(dir, "personal.sqlite"), { readOnly });
@@ -94,6 +94,16 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         const prev = db.prepare("SELECT * FROM personal WHERE id=?").get(id);
         if (item.id != null && (!prev || prev.rev !== item.rev))
           throw Error("Version conflict");
+        if (
+          prev &&
+          db.prepare("SELECT 1 FROM bank_members WHERE puzzle=?").get(id)
+        )
+          require("./bank-db.cjs").detach(
+            db,
+            JSON.parse(prev.body),
+            item,
+            core || require("./puzzle-core.cjs"),
+          );
         if (prev)
           db.prepare("INSERT INTO revisions VALUES(?,?,?)").run(
             id,
@@ -336,7 +346,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           (this.workspace()?.sets || []).flatMap((s) => s.ids),
         );
         const remove = db.prepare(
-          "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1)",
+          "DELETE FROM personal WHERE id=?1 AND rev=1 AND NOT EXISTS(SELECT 1 FROM bank_members WHERE puzzle=?1) AND NOT EXISTS(SELECT 1 FROM stars WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM usage WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM flags WHERE id=?1)",
         );
         let count = 0;
         for (const id of ids)
@@ -519,8 +529,11 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
         clauses.push("p.id=?");
         args.push(Number(q.number) || -1);
       }
+      const source = require("./bank-db.cjs").scoped(db, q, args);
       const from =
-        " FROM catalog p LEFT JOIN stars s ON s.id=p.id LEFT JOIN flags f ON f.id=p.id" +
+        " FROM " +
+        source +
+        " p LEFT JOIN stars s ON s.id=p.id LEFT JOIN flags f ON f.id=p.id" +
         (clauses.length ? " WHERE " + clauses.join(" AND ") : "");
       if (q.draw)
         return db
@@ -539,7 +552,9 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             ...(q.category === "basket" ? [JSON.stringify(q.ids || [])] : []),
           );
       const counts =
-        " FROM catalog p" +
+        " FROM " +
+        source +
+        " p" +
         (filter.star || q.category === "stars"
           ? " LEFT JOIN stars s ON s.id=p.id"
           : "") +

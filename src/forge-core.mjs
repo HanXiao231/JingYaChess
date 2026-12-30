@@ -661,6 +661,20 @@ export function courseData(raw) {
         throw Error("章节数量无效 / Invalid unit count");
       return {
         name: clean(c.name),
+        ...(c.checks
+          ? {
+              checks: Object.fromEntries(
+                c.units
+                  .flatMap((u) => (u.sets || []).flat())
+                  .filter(
+                    (id) =>
+                      typeof c.checks[id] === "string" &&
+                      /^[a-f0-9]{64}$/.test(c.checks[id]),
+                  )
+                  .map((id) => [id, c.checks[id]]),
+              ),
+            }
+          : {}),
         units: c.units.map((u) => ({
           name: clean(u.name),
           sets: ["demo", "class", "home"].map((_, j) => {

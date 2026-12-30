@@ -256,37 +256,85 @@ export async function bankCenter(query, ids, apply, source) {
           ) +
           "</p><small>" +
           esc(x.license) +
+          (x.personal && !duplicate && !conflict
+            ? "</small><p>" +
+              t(
+                "与我的习题内容相同，默认复用，私人备注不改动。",
+                "Matching personal puzzles will be reused. Private notes are unchanged.",
+              ) +
+              " × " +
+              x.personal +
+              '<br><label><input type="checkbox" id="separate101">' +
+              t("另存独立副本", "Keep separate copies") +
+              "</label></p><small>"
+            : "") +
           "</small><p>" +
-          (duplicate
-            ? t("已安装此文件，无需重复导入。", "Already installed.")
-            : conflict
-              ? t(
-                  "版本冲突，请先安装对应的原版或更新包。",
-                  "Version conflict. Install the matching earlier version first.",
-                )
-              : b(
-                  "install",
-                  prev
-                    ? t("确认追加更新", "Confirm update")
-                    : t("确认导入", "Confirm import"),
-                  "main10",
-                )) +
+          (duplicate && x.repair
+            ? b(
+                "install",
+                t("从原包恢复标签和来源", "Recover tags and sources") +
+                  " · " +
+                  x.repair,
+                "main10",
+              )
+            : duplicate
+              ? t("已安装此文件，无需重复导入。", "Already installed.")
+              : conflict
+                ? t(
+                    "版本冲突，请先安装对应的原版或更新包。",
+                    "Version conflict. Install the matching earlier version first.",
+                  )
+                : b(
+                    "install",
+                    prev
+                      ? t("确认追加更新", "Confirm update")
+                      : t("确认导入", "Confirm import"),
+                    "main10",
+                  )) +
           "</p>";
         return;
       }
-      if (
-        k === "remove" &&
-        !confirm(
-          t(
-            "卸载此题库？独有题目将不再可用。共享题目和原文件保留，卸载前自动备份。",
-            "Remove this bank? Its exclusive puzzles will be unavailable. Shared items and source files remain. A backup is created first.",
-          ),
+      if (k === "remove" || (k === "toggle" && rows[arg].enabled)) {
+        const courses = JSON.parse(
+          localStorage.jyCourses094 || '{"courses":[]}',
+        ).courses.flatMap((c) => c.units.flatMap((u) => u.sets.flat()));
+        const affected = await desk.bank("impact", {
+          id: rows[arg].id,
+          courses,
+        });
+        const warn = affected.length
+          ? t(
+              "题篮或课程中有 ",
+              "Unavailable puzzles in baskets or courses: ",
+            ) +
+            affected.length +
+            t(" 道题会暂时无法使用，编号为 ", " · IDs ") +
+            affected.slice(0, 6).join(", ") +
+            t(
+              "。重新启用或安装原包可恢复。",
+              " Re-enable or reinstall to restore them.",
+            )
+          : "";
+        if (
+          (affected.length || k === "remove") &&
+          !confirm(
+            warn +
+              " " +
+              (k === "remove"
+                ? t(
+                    "卸载并先备份？共享题与原文件保留。",
+                    "Back up and remove? Shared puzzles and files remain.",
+                  )
+                : t("仍要停用吗？", "Disable anyway?")),
+          )
         )
-      )
-        return;
+          return;
+      }
       if (!["install", "remove", "toggle"].includes(k)) return;
       const result = await desk.bank(k, {
         token: pending?.token,
+        repair: !!pending?.repair,
+        separate: !!get("#separate101")?.checked,
         id: rows[arg]?.id,
       });
       changed = true;
@@ -295,6 +343,11 @@ export async function bankCenter(query, ids, apply, source) {
         [...chosen].filter((id) => names().some((x) => x[0] === id)),
       );
       render();
+      if (result?.repaired)
+        return msg(
+          t("已恢复标签和来源 · ", "Restored tags and sources · ") +
+            result.repaired,
+        );
       if (k === "install")
         msg(
           t("安装完成 · 新增 / 复用 ", "Installed · New / reused ") +
