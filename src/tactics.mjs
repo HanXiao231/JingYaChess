@@ -865,6 +865,10 @@ export function mountTactics(pause, resume, gameFen, linked) {
       fetchRows()
     },source)
   }
+  if(!localStorage.profileHint17)desk.care("profileInfo").then(info=>{
+    if(info.older.length)toast(t("发现旧版资料，可在战术习题 → 资料与维护 → 迁移预览中选择","Previous data found. Open Tactics → Data & maintenance → Preview transfer."))
+    localStorage.profileHint17="1"
+  }).catch(()=>{})
   const pendingBank=async()=>{if(await desk.bank("pending"))banks({incoming:true})}
   desk.onBank(pendingBank)
   pendingBank()

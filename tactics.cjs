@@ -526,11 +526,18 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
             Number(filter[key]),
           );
       }
-      if (Array.isArray(filter.themes) && filter.themes.length)
-        add(
-          "matches_topics(json_extract(p.meta,'$.tags'),p.answer,?)",
-          JSON.stringify(filter.themes),
-        );
+      if (Array.isArray(filter.themes) && filter.themes.length) {
+        // Resolve frequent tag strings in SQLite when the answer cannot affect the result.
+        const selected=new Set(filter.themes)
+        const sample=db.prepare("SELECT tag FROM (SELECT json_extract(meta,'$.tags') tag FROM extras LIMIT 512) GROUP BY tag HAVING count(*)>=8 ORDER BY count(*) DESC LIMIT 16").all()
+        const common=sample.filter(({tag})=>typeof tag==="string"&&matches(tag,"",selected)===matches(tag,"Qe2#",selected))
+        const raw="json_extract(p.meta,'$.tags')"
+        const fallback="matches_topics("+raw+",p.answer,?)"
+        if(common.length){
+          clauses.push("CASE "+raw+common.map(({tag})=>" WHEN ? THEN "+Number(matches(tag,"",selected))).join("")+" ELSE "+fallback+" END")
+          args.push(...common.map(x=>x.tag),JSON.stringify(filter.themes))
+        }else add(fallback,JSON.stringify(filter.themes))
+      }
       else if (filter.theme)
         add(
           "instr(' '||json_extract(p.meta,'$.tags')||' ',' '||?||' ')>0",
@@ -582,12 +589,12 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           JSON.stringify(q.exclude || []),
         );
       if (["w", "b"].includes(q.side)) {
-        clauses.push("p.side=?");
-        args.push(q.side);
+        clauses.unshift("p.side=?");
+        args.unshift(q.side);
       }
       if (q.number) {
-        clauses.push("p.id=?");
-        args.push(Number(q.number) || -1);
+        clauses.unshift("p.id=?");
+        args.unshift(Number(q.number) || -1);
       }
       const source = require("./bank-db.cjs").scoped(db, q, args);
       const from =
@@ -659,7 +666,9 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
       return {
         total,
         page,
-        rows: db
+        rows: source==="catalog" && q.category!=="basket" && !filter.star && !filter.status && q.category!=="stars" && !q.draw ?
+          db.prepare("SELECT visible.*,f.status,(SELECT count(*) FROM usage u WHERE u.id=visible.id) AS used,s.id IS NOT NULL AS star FROM (SELECT p.*"+counts+" ORDER BY p.id LIMIT 24 OFFSET ?) visible LEFT JOIN stars s ON s.id=visible.id LEFT JOIN flags f ON f.id=visible.id ORDER BY visible.id").all(...args,page*24)
+          : db
           .prepare(
             "SELECT p.*,f.status,(SELECT count(*) FROM usage u WHERE u.id=p.id) AS used,s.id IS NOT NULL AS star" +
               from +
@@ -677,7 +686,10 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
     },
   };
 }
-function register(ipc, app, data, interrupted) {
+function register(ipc, app, data, interrupted,home=path.dirname(data)) {
+  const portable=require("./portable.cjs")
+  let plan,release,controller,downloaded
+  const handoff=path.join(data,"desk.json")
   const pointer = path.join(data, "tactics-path.txt");
   const file = path.join(__dirname, "starter.sqlite");
   let dir = fs.existsSync(pointer)
@@ -768,6 +780,28 @@ function register(ipc, app, data, interrupted) {
       const r = await dialog.showOpenDialog({ properties: [kind], filters });
       return r.canceled ? null : r.filePaths[0];
     };
+    if(op==="profileInfo")return portable.info(home,data)
+    if(op==="handoff")return fs.existsSync(path.join(path.dirname(data),"profile.json"))?service.read(handoff,null):null
+    if(op==="loaded"){
+      if(q.imported&&fs.existsSync(handoff))fs.renameSync(handoff,handoff+".applied-"+Date.now())
+      if(q.imported){setImmediate(()=>event.sender.reload());return}
+      portable.loaded(home);return
+    }
+    if(op==="rollback")return portable.rollback(home)
+    if(op==="pauseDownload"){controller?.abort();return}
+    if(op==="checkVersion"){
+      downloaded=null;release=null
+      release=await require("./upgrade.cjs").check(q.preview,app.getVersion())
+      return release
+    }
+    if(op==="download"&&release){
+      const dest=await choose()
+      if(!dest)return
+      if(portable.free(dest)<release.size)throw Error("空间不足 / Low disk space")
+      controller=new AbortController()
+      try{downloaded=await require("./upgrade.cjs").download(release,dest,controller.signal)
+      return downloaded}finally{controller=null}
+    }
     if (op === "cancelSearch") {
       searches.get(q.countOnly ? "count" : "browse")?.();
       return;
@@ -801,7 +835,7 @@ function register(ipc, app, data, interrupted) {
         mode: q.mode,
         threads: q.threads,
         hash: q.hash,
-        keep: q.keep,
+        keep: q.keep,cap:q.cap,
       });
     if (op === "location") {
       const base = await choose();
@@ -809,7 +843,14 @@ function register(ipc, app, data, interrupted) {
     }
     if (op === "resources" || op === "repair")
       return service.resources(op === "repair" ? await choose() : null);
-    if (op === "release") {
+    if(op==="installDownload"&&downloaded&&release){
+      const dest=await choose()
+      if(!dest)return
+      if(importing||!catalog)throw Error("Busy")
+      care.backup(catalog,"upgrade",q.extras)
+      return require("./upgrade.cjs").install({file:downloaded,dir:dest,sha:release.sha,current:app.getVersion()})
+    }
+    if (op === "release"||op==="install") {
       const zip = await choose("openFile", [
         { name: "Windows ZIP", extensions: ["zip"] },
       ]);
@@ -826,6 +867,13 @@ function register(ipc, app, data, interrupted) {
         .find((x) => x.slice(64).trim() === path.basename(zip));
       if (!line || service.hash(zip) !== line.slice(0, 64).toLowerCase())
         throw Error("SHA256 不匹配 / Checksum mismatch");
+      if(op==="install"){
+        const dest=await choose()
+        if(!dest)return
+        if(importing||!catalog)throw Error("Busy")
+        care.backup(catalog,"upgrade",q.extras)
+        return require("./upgrade.cjs").install({file:zip,dir:dest,sha:line.slice(0,64).toLowerCase(),current:app.getVersion()})
+      }
       return path.basename(zip);
     }
     if (op === "website")
@@ -835,7 +883,7 @@ function register(ipc, app, data, interrupted) {
       );
     if (op === "info" || op === "settings" || op === "location")
       return {
-        ...care.info(),
+        ...care.info(),profile:portable.info(home,data),
         dir,
         interrupted,
         cache: await event.sender.session.getCacheSize(),
@@ -848,6 +896,33 @@ function register(ipc, app, data, interrupted) {
       };
     if (importing) throw Error("请先结束导入 / Import in progress");
     if (!catalog) throw Error("Open tactics first");
+    if(op==="snapshot"||op==="incremental"){
+      const dest=await choose()
+      if(!dest)return
+      const base=op==="incremental"?await choose():null
+      if(op==="incremental"&&!base)return
+      if(base){if(!fs.existsSync(path.join(base,"snapshot.json")))throw Error("Select snapshot");portable.inspect(base)}
+      if(importing)throw Error("Busy")
+      if(portable.free(dest)<fs.statSync(path.join(dir,"personal.sqlite")).size+33554432)throw Error("Low disk space")
+      return portable.snapshot(dest,portable.library(data),q.extras,catalog,app.getVersion(),base)
+    }
+    if(op==="previewProfile"){
+      plan=null
+      const src=await choose()
+      if(!src)return
+      const entries=portable.inspect(src)
+      const dest=await choose()
+      if(!dest)return
+      plan={entries,dest}
+      return {src,dest,entries:entries.map(({name,size})=>({name,size})),free:portable.free(dest)}
+    }
+    if(op==="activateProfile"&&plan){
+      const {entries,dest}=plan;plan=null
+      const chosen=entries.filter(x=>q.names.includes(x.name))
+      if(!chosen.length)throw Error("请选择资料 / Select data")
+      const backup=portable.snapshot(dest,portable.library(data),q.extras,catalog,app.getVersion())
+      return portable.prepare(home,dest,chosen,backup,target=>{const c=openCatalog(target,file);try{c.query({category:"all"})}finally{c.close()}})
+    }
     if (op === "backup") return care.backup(catalog, "manual", q.extras);
     if (op === "restore" || op === "migrate") {
       const base = q.name ? care.resolve(q.name) : await choose();

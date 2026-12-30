@@ -119,17 +119,23 @@ function create(data, app) {
     const existing = new Set(list());
     const own = (cfg.own || []).filter((x) => existing.has(x));
     if (reason !== "manual") own.unshift(name);
-    for (const old of own.slice(cfg.keep)) {
+    let bytes=0,count=0
+    for(const entry of own.slice(0,cfg.keep)){
+      const size=read(path.join(folder(),entry,"info.json"),{}).size||0
+      if(count>=2&&cfg.cap&&bytes+size>cfg.cap*1048576)break
+      count++;bytes+=size
+    }
+    for (const old of own.slice(count)) {
       const base = path.join(folder(), old);
       if (fs.lstatSync(base).isSymbolicLink()) continue;
       for (const f of ["info.json", "personal.sqlite", "desk.json"])
         fs.rmSync(path.join(base, f), { force: true });
       if (!fs.readdirSync(base).length) fs.rmdirSync(base);
     }
-    cfg.own = own.slice(0, cfg.keep);
+    cfg.own = own.slice(0,count);
     if (reason === "daily") cfg.day = new Date().toDateString();
     write(settings, cfg);
-    warning = "";
+    warning=cfg.cap&&bytes>cfg.cap*1048576?"保留最近两份，已超容量 / Two recent backups exceed limit":"";
     return name;
   }
   function daily(db) {
@@ -159,6 +165,7 @@ function create(data, app) {
         mode: q.mode,
         threads: q.threads | 0,
         hash: q.hash | 0,
+        cap: Math.max(0,q.cap|0),
         keep: Math.max(2, Math.min(50, q.keep | 0)),
       });
     }
@@ -171,7 +178,7 @@ function create(data, app) {
   function info() {
     return {
       folder: folder(),
-      keep: cfg.keep,
+      keep: cfg.keep,cap:cfg.cap||0,
       mode: cfg.mode,
       limits: limits(cfg),
       warning,

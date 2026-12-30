@@ -47,7 +47,7 @@ fs.copyFileSync("src/index.html", out + "/index.html");
 fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
 for (const f of [
-  "care.cjs","bank.cjs","bank-db.cjs","bank-ipc.cjs",
+  "portable.cjs","care.cjs","bank.cjs","bank-db.cjs","bank-ipc.cjs",
   "engine.cjs",
   "src/analysis.css",
   "src/scan.css",
@@ -71,6 +71,9 @@ fs.writeFileSync(
     version: version,
   }),
 );
+await build({
+  entryPoints:["upgrade.cjs"],platform:"node",bundle:true,outfile:out+"/upgrade.cjs"
+});
 await build({
   entryPoints: ["src/lichess.mjs"],
   platform: "node",

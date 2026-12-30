@@ -12,24 +12,29 @@ const {
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const root =
+const home =
   process.env.JY_TEST_DIR ||
   (app.isPackaged ? path.dirname(process.execPath) : app.getAppPath());
+const portable=require("./portable.cjs")
+const lockDir=path.join(home,"本地数据")
+fs.mkdirSync(lockDir,{recursive:true})
+app.setPath("userData",lockDir)
+if(!app.requestSingleInstanceLock()){app.exit(0);return}
+const root=portable.active(home)
 const data = path.join(root, "本地数据");
 try {
   fs.mkdirSync(data, { recursive: true });
   fs.accessSync(data, fs.constants.W_OK);
   app.setPath("userData", data);
-} catch {}
+} catch (err) {dialog.showErrorBox("Data folder",err.message);app.exit(1);return}
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
-if(!app.requestSingleInstanceLock()){app.exit(0);return}
 app.on("second-instance",()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
 const marker=path.join(data,"unclean.flag");
 const interrupted=fs.existsSync(marker);
 fs.writeFileSync(marker,String(Date.now()));
 app.once("will-quit",()=>fs.rmSync(marker,{force:true}));
-require("./tactics.cjs").register(ipcMain,app,data,interrupted);
+require("./tactics.cjs").register(ipcMain,app,data,interrupted,home);
 require("./print.cjs")(ipcMain);
 let english=false;
 ipcMain.on("language",(_,en)=>{english=en===true});

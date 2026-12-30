@@ -3,7 +3,10 @@ import { openSheet } from "./sheet-ui.mjs";
 import { store } from "./material-ui.mjs";
 
 const mb = (n) => (n / 1048576).toFixed(2) + " MB";
-const keep = (k) => /^(jy|editor081-|tactics-|prompt081)/.test(k);
+const keep = (k) =>
+  /^(jy|editor081-|tactics-|prompt081|boardStyles1$|board$|language$|startup$|hideTactics$)/.test(
+    k,
+  );
 async function extras() {
   const scan = await store(true);
   return {
@@ -14,6 +17,60 @@ async function extras() {
     ),
     scan: await scan(),
   };
+}
+export async function restoreProfile() {
+  const data = await desk.care("handoff");
+  if (!data) return false;
+  if (data.scan) await (await store(true))(data.scan);
+  for (const [k, v] of Object.entries(data.prefs || {}))
+    if (keep(k) && typeof v === "string") localStorage.setItem(k, v);
+  await desk.care("loaded", { imported: true });
+
+  return true;
+}
+async function confirmProfile(plan) {
+  const d = document.createElement("dialog");
+  d.style.cssText = "max-width:670px;padding:24px;overflow-wrap:anywhere";
+  d.innerHTML =
+    "<h2>" +
+    t("迁移预览", "Migration preview") +
+    "</h2>" +
+    esc(plan.src) +
+    " → " +
+    esc(plan.dest) +
+    "<p>" +
+    t("可用空间 ", "Free ") +
+    mb(plan.free) +
+    "</p>" +
+    plan.entries
+      .map(
+        (x) =>
+          '<p><label><input type="checkbox" checked value="' +
+          esc(x.name) +
+          '"> ' +
+          esc(x.name) +
+          " · " +
+          mb(x.size) +
+          "</label></p>",
+      )
+      .join("") +
+    "<p>" +
+    t(
+      "未选项目沿用当前资料。先备份再复制，重启后启用新副本。请先保存未完成的工作。",
+      "Unchecked items retain current data. A backup is made first. Save your work before restarting into the new copy.",
+    ) +
+    '</p><form method="dialog"><button value="cancel">' +
+    t("取消", "Cancel") +
+    '</button> <button value="yes">' +
+    t("确认复制", "Copy") +
+    "</button></form>";
+  document.body.append(d);
+  d.showModal();
+  await new Promise((resolve) => (d.onclose = resolve));
+  d.remove();
+  return d.returnValue === "yes"
+    ? [...d.querySelectorAll("input:checked")].map((x) => x.value)
+    : [];
 }
 export async function careCenter(refresh) {
   let info = await desk.care("info"),
@@ -56,6 +113,37 @@ export async function careCenter(refresh) {
     let html = "";
     if (tab === "files") {
       html =
+        card(
+          t("跨版本迁移与回退", "Profile transfer and rollback"),
+          esc(info.profile.root) +
+            " · " +
+            t("可用 ", "Free ") +
+            mb(info.profile.free) +
+            (info.profile.free < 1073741824
+              ? " ⚠ " + t("可用空间不足 1 GB", "Less than 1 GB free")
+              : "") +
+            (info.profile.older.length
+              ? "<p>" +
+                t("发现其他版本 ", "Other installations ") +
+                esc(info.profile.older.join(" · ")) +
+                "</p>"
+              : "") +
+            "<p>" +
+            t(
+              "备份含战术库、棋谱库、样式及扫描草稿。增量备份先选目标，再选基线。迁移先选可信旧版程序目录或完整备份，再选目标目录。旧版自定义目录须单独迁移。",
+              "Includes tactics, lessons, styles and scan drafts. Incremental backup asks for destination then baseline. For transfer choose a trusted installation or snapshot, then a destination. Transfer older custom folders separately.",
+            ) +
+            "</p>" +
+            b("snapshot", t("完整备份", "Full snapshot")) +
+            b("incremental", t("增量备份", "Incremental")) +
+            (info.profile.pending
+              ? t("请重启启用新资料", "Restart to activate")
+              : b("previewProfile", t("迁移预览", "Preview transfer"))) +
+            (info.profile.rollback
+              ? b("rollback", t("回退资料目录", "Revert profile"))
+              : "") +
+            b("diagnostic", t("导出诊断", "Export diagnostics")),
+        ) +
         card(
           t("试卷与草稿", "Worksheets"),
           '<input hidden id="load10" type="file" accept=".jyws">' +
@@ -148,6 +236,10 @@ export async function careCenter(refresh) {
             ' <input id="keep10" type="number" min="2" max="50" value="' +
             info.keep +
             '">' +
+            t(" 容量 MB（0 不限）", " Limit MB (0 unlimited)") +
+            '<input id="cap10" type="number" min="0" value="' +
+            info.cap +
+            '">' +
             b("settings", t("应用", "Apply")) +
             "</p>" +
             t("当前上限", "Current limits") +
@@ -221,6 +313,10 @@ export async function careCenter(refresh) {
           ) +
             "<p>" +
             b("release", t("校验本地 ZIP", "Verify ZIP")) +
+            b("install", t("安装本地 ZIP", "Install local ZIP")) +
+            b("onlineStable", t("检查稳定版", "Check stable")) +
+            b("onlinePreview", t("检查预览版", "Check previews")) +
+            '<div id="online17"></div>' +
             b("stable", t("稳定版 ↗", "Stable ↗")) +
             b("web", t("全部版本 ↗", "All releases ↗")) +
             "</p>",
@@ -291,6 +387,7 @@ export async function careCenter(refresh) {
   let busy = false;
   d.onclick = async (e) => {
     const k = e.target.closest("button")?.dataset.do;
+    if (k === "pauseDownload") return desk.care(k);
     if (!k || busy) return;
     if (k === "exit") return d.close();
     if (Object.hasOwn(sections, k)) {
@@ -299,6 +396,114 @@ export async function careCenter(refresh) {
     }
     busy = true;
     try {
+      if (k === "diagnostic")
+        return await desk.save(
+          "JingYa-diagnostic",
+          "txt",
+          JSON.stringify(
+            {
+              version: info.version,
+              memoryMB: info.memory,
+              databaseBytes: info.size,
+              cacheBytes: info.cache,
+              backups: info.backups.length,
+              freeBytes: info.profile.free,
+              interrupted: info.interrupted,
+            },
+            null,
+            2,
+          ),
+          true,
+        );
+      if (k === "snapshot" || k === "incremental") {
+        const target = await desk.care(k, { extras: await extras() });
+        if (target) notice("✓ " + target);
+        return;
+      }
+      if (k === "previewProfile" || k === "rollback") {
+        if (k === "rollback") {
+          if (
+            !confirm(
+              t(
+                "重启后恢复之前的数据目录？当前副本保留。",
+                "Switch back on restart and retain this copy?",
+              ),
+            )
+          )
+            return;
+          await desk.care(k);
+        } else {
+          const plan = await desk.care(k);
+          if (!plan) return;
+          const names = await confirmProfile(plan);
+          if (!names.length) return;
+          await desk.care("activateProfile", { names, extras: await extras() });
+        }
+        info = await desk.care("info");
+        paint();
+        alert(t("操作完成，请保存工作并重启。", "Save your work and restart."));
+        return;
+      }
+      if (k === "onlineStable" || k === "onlinePreview") {
+        const box = get("#online17");
+        box.textContent = t("正在连接 GitHub", "Contacting GitHub");
+        const item = await desk.care("checkVersion", {
+          preview: k === "onlinePreview",
+        });
+        box.innerHTML = item
+          ? "<p>" +
+            esc(item.version) +
+            " · " +
+            mb(item.size) +
+            "</p><details><summary>" +
+            t("更新记录", "Release notes") +
+            "</summary>" +
+            esc(item.notes) +
+            "</details>" +
+            b("download", t("下载或续传", "Download / resume"))
+          : t("没有可用的新版完整包", "No newer compatible package");
+        return;
+      }
+      if (k === "download") {
+        const box = get("#online17");
+        box.innerHTML = b("pauseDownload", t("暂停下载", "Pause download"));
+        try {
+          const path = await desk.care(k);
+          if (path) {
+            box.innerHTML =
+              esc(path) +
+              " ✓ SHA256 " +
+              b("installDownload", t("另目录安装", "Install separately"));
+            return;
+          }
+        } finally {
+          if (!get('[data-do="installDownload"]'))
+            box.innerHTML = b("download", t("下载或续传", "Download / resume"));
+        }
+        return;
+      }
+      if (k === "install" || k === "installDownload") {
+        if (
+          !confirm(
+            t(
+              "仅使用可信的安装包与校验清单。将先备份战术资料，另目录安装，保留旧版。继续？",
+              "Use a trusted package and manifest. Back up tactics and install separately, retaining this version?",
+            ),
+          )
+        )
+          return;
+        const path = await desk.care(k, { extras: await extras() });
+        if (path)
+          alert(
+            t(
+              "已安装，请从新目录启动。回退可直接启动旧版。",
+              "Installed. Start from the new folder, or launch the old build to revert.",
+            ) +
+              "\n" +
+              path,
+          );
+        return;
+      }
       if (k === "sample") {
         await openSheet([1, 2, 3, 4, 5, 6]);
         return d.close();
@@ -370,6 +575,7 @@ export async function careCenter(refresh) {
           threads: +get("#threads10").value,
           hash: +get("#hash10").value,
           keep: +get("#keep10").value,
+          cap: +get("#cap10").value,
         });
       else await desk.care(k);
       info = await desk.care("info");

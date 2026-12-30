@@ -559,8 +559,10 @@ export function books(api) {
       flush();
       window.addEventListener("blur", () => flush());
       if (lib.start() === "home" && (!saved || saved.clean)) lib.open();
+      return true;
     } catch (e) {
       toast("恢复失败，已暂停写入。" + e.message);
+      return false;
     }
   }
   window.addEventListener("unload", () => flush(true));
