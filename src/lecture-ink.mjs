@@ -130,7 +130,7 @@ export function capture(el, b, tool, settings, activate) {
         draw();
       };
 }
-export async function saveDiagram(b) {
+export function diagramSvg(b) {
   const raw = b.white
     ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="white"/></svg>'
     : diagram(
@@ -145,6 +145,10 @@ export async function saveDiagram(b) {
     /<\/svg>$/,
     `<g transform="scale(.64)">${b.ink.map((m) => mark(m, b.flip)).join("")}</g></svg>`,
   );
+  return image;
+}
+export async function saveDiagram(b) {
+  const image = diagramSvg(b);
   return desk.saveSheet({
     format: "svg",
     teacher: true,

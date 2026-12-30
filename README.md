@@ -4,6 +4,8 @@
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
+[1.5.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.5.0) links game variations, ordered puzzles, classroom trials and illustrated chapter notes. [Lesson guide](docs/战术系统/1.5.0.md)
+
 [1.4.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.4.0) adds engine drafts from positions and baskets, adjustable teaching levels and move-by-move review. [Workshop guide](docs/战术系统/1.4.0.md) · [Illustrated handouts](docs/战术系统/1.3.0.md) · [Worksheet layouts](docs/战术系统/1.2.0.md)
 
 [1.1.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.1.0) adds nested folders, portable filters and balanced draws with class history. [Try the 20-puzzle recipe](docs/战术系统/1.1.0.md).
@@ -45,6 +47,8 @@ Screenshot recognition uses local templates generated from original SVG pieces a
 ---
 
 ## 简体中文
+
+[1.5.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.5.0) 支持从棋谱分支出题、题篮入章、课堂推演回写与讲解图入讲义。[教案联动指南](docs/战术系统/1.5.0.md)
 
 [1.4.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.4.0) 新增局面与题篮智能出题、可调教学难度和逐着复核。[出题指南](docs/战术系统/1.4.0.md) · [图解讲义](docs/战术系统/1.3.0.md) · [组卷排版](docs/战术系统/1.2.0.md)
 

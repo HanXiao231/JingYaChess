@@ -40,7 +40,7 @@ assert.doesNotMatch(JSON.stringify(doc), /private|DO_NOT_EXPORT|student/);
 assert.equal(doc.items[0].item.questions[0].root.children.length, 2);
 assert.equal(doc.items[0].item.questions[0].notes, "解析");
 const app = await _electron.launch({
-  executablePath: path.resolve("release/静雅棋境-1.4.0/静雅棋境.exe"),
+  executablePath: path.resolve("release/静雅棋境-1.5.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: root },
 });
 try {

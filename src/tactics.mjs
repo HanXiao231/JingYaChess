@@ -107,7 +107,7 @@ const defaults = {
   reverse: false,
 };
 const key = "tactics-layout-" + screen.width + "x" + screen.height;
-export function mountTactics(pause, resume, gameFen) {
+export function mountTactics(pause, resume, gameFen, linked) {
   const root = $("tactics"),
     read = (k) => {
       try {
@@ -404,6 +404,7 @@ export function mountTactics(pause, resume, gameFen) {
             "sets",
             t("管理题篮", "Baskets") + " · " + basket(ws).ids.length,
           ) +
+          button("linkLesson", t("加入教案", "Add to lesson")) +
           button("sheet", t("组卷与打印", "Worksheets")) +
           button("care",t("资料与维护","Data & maintenance")) +
           button("share", t("导入与分享", "Import / share")) +
@@ -711,6 +712,8 @@ export function mountTactics(pause, resume, gameFen) {
         return practice(data.rows,sel,ws,q,()=>fetchRows());
       case "lecture":
         return lecture(data.rows, sel, basket(ws).ids, {...q,ids:basket(ws).ids});
+      case "linkLesson":
+        return linked(current(),basket(ws).ids);
       case "sheet":
         return openSheet(basket(ws).ids, current());
       case "filters":

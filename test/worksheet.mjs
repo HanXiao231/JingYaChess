@@ -7,7 +7,7 @@ console.log(dir);
 const app = await electron.launch({
   executablePath:
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-1.4.0/静雅棋境.exe"),
+    path.resolve("release/静雅棋境-1.5.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {

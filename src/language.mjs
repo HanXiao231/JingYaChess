@@ -1,13 +1,14 @@
 // Translate fixed UI copy only. Keep field values and lesson content independent.
 export const isEnglish = () => localStorage.getItem("language") === "en";
 const pairs = `静雅棋境|JingYaChess
-静雅棋境 1.4.0 · 国际象棋教学|JingYaChess 1.4.0 · Chess teaching
+静雅棋境 1.5.0 · 国际象棋教学|JingYaChess 1.5.0 · Chess teaching
 棋谱分析|Game analysis
 战术习题|Tactics
 棋谱库|Library
 存入棋谱库|Store
 导出教案|Export lesson
 章节|Chapters
+教案习题|Exercises
 讲义与注释|Notes
 新建|New
 打开|Open

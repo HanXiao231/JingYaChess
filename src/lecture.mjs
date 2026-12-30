@@ -47,6 +47,7 @@ export function lecture(
   basket = [],
   query = null,
   initialMode,
+  link,
 ) {
   if (!initial?.length) return alert(t("请先选题", "Choose puzzles first"));
   const d = document.createElement("dialog");
@@ -90,6 +91,7 @@ export function lecture(
     later = new Set(),
     seen = new Set();
   const board = () => boards[active];
+  if(link) d.addEventListener("close",()=>link.exit(board()?.row),{once:true});
   const newBoard = (r, j) => start(r, lessonMode, cfg.orientation, j);
   const modes = () => [
     ["quiz", "课堂答题", "Solve"],
@@ -255,7 +257,7 @@ export function lecture(
     const grid = layout === "grid",
       compare = layout === "compare";
     d.style.setProperty("--rail", fold ? "0px" : cfg.width + "px");
-    d.innerHTML = `<div class="header7">${btn("close", t("← 退出课堂", "← Exit class"), "exit7")}<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
+    d.innerHTML = `<div class="header7">${btn("close", t("← 退出课堂", "← Exit class"), "exit7")}<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${link ? btn("attach",t("图入讲义","Attach diagram"))+btn("write",t("回写变化","Append line"))+btn("analysis",t("回分析","Analyze")):""}${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
  ${layout !== "single" || solo ? btn("back", solo ? t("返回多盘", "Back to grid") : returnTo?.layout === "grid" ? t("返回多盘", "Back to grid") : t("返回单盘", "Back to board")) : ""}
  ${!solo && !compare ? btn("compare", t("对照", "Compare")) : ""}
  ${
@@ -324,7 +326,7 @@ export function lecture(
               b.flip,
             )
           : "";
-      el.innerHTML = `<div class="cap7">${compare ? (j ? "B" : "A") + " · " : ""}#${b.row.id}　${white ? t("白走", "White") : t("黑走", "Black")}${b.mode === "setup" ? t(" · 临时", " · Setup") : ""} ${grid ? btn("zoom:" + j, "⤢") : ""}</div>
+      el.innerHTML = `<div class="cap7">${compare ? (j ? "B" : "A") + " · " : ""}#${link ? Math.abs(b.row.id) : b.row.id}　${white ? t("白走", "White") : t("黑走", "Black")}${b.mode === "setup" ? t(" · 临时", " · Setup") : ""} ${grid ? btn("zoom:" + j, "⤢") : ""}</div>
  <div class="surface7${b.white ? " blank7" : ""}">${playBoard(fenOf(b), b.flip)}<svg class="ink" viewBox="0 0 800 800">${b.ink.map((m) => mark(m, b.flip)).join("")}</svg><svg class="ink" viewBox="0 0 800 800">${hint}</svg></div>`;
       stage.append(el);
       const surface = el.querySelector(".surface7");
@@ -434,7 +436,7 @@ export function lecture(
    rows.indexOf(b.row),
    rows.map((r, j) => [
      j,
-     (later.has(r) ? "★ " : "") + (j + 1) + " · #" + r.id,
+     (later.has(r) ? "★ " : "") + (j + 1) + " · #" + (link ? Math.abs(r.id) : r.id),
    ]),
  )}${btn("later", t("稍讲", "Later"), later.has(b.row) ? "chosen" : "") + btn("unseen", t("未讲", "Unseen"))}</div>
  <details><summary>${t("课程序列与来源", "Lesson queue")}</summary>
@@ -570,6 +572,13 @@ export function lecture(
       n = rows.indexOf(b.row);
     const pair = layout === "compare" && sync ? boards : [b];
     switch (a) {
+      case "attach":
+        return link.attach(layout==="compare" ? boards : [b]);
+      case "write":
+        return link.write(b);
+      case "analysis":
+        if(await link.analyze(b)) leave();
+        return;
       case "back":
         return back();
       case "close":

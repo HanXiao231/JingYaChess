@@ -568,6 +568,17 @@ export function books(api) {
   window.addEventListener("preferences",()=>{if(ready)info()});
   return {
     boot,
+    link: {
+      current, chapter, capture, read: api.read,
+      select: index => activate(i,index),
+      touch() {
+        api.bump();
+        current().modified = true;
+        api.render();
+        info();
+        flush();
+      },
+    },
     trigger,
     flush,
     useStudy,
