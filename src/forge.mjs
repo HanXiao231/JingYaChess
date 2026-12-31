@@ -1,5 +1,5 @@
 import {scanPosition} from "./scan.mjs";
-import { estimate, fromEngine, settings, audit } from "./smart.mjs";
+import { estimate, fromEngine, settings, audit,auditTree } from "./smart.mjs";
 import { controls140, save140, suggestion } from "./smart-ui.mjs";
 import {
   t,
@@ -159,8 +159,9 @@ export function forge(current, gameFen, basket, saved) {
  ${area("pgn9", t("或粘贴 PGN", "Or paste PGN"), "", 4)}
  <label>${t("提取类型", "Find")}${option("type9", [["error", "全部失误", "All mistakes"], ["mate", "漏杀", "Missed mate"], ["capture", "吃子", "Capture"], ["sacrificeCandidate", "弃子候选", "Possible sacrifice"], ["onlyDefenseCandidate", "唯一防守候选", "Possible only defense"], ["defensiveMove", "救局", "Saving move"], ["equality", "可守和候选", "Possible draw"], ["combination", "多步组合", "Combination"], ...choices(themes).filter(([k]) => !["mateIn1", "mateIn2", "defensiveMove", "backRankMate", "queenEnd", "rookEnd"].includes(k))])}</label>${common}
  <div class="form8">${num("start9", t("起始回合", "From move"), 1, 1, 999) + num("end9", t("结束回合", "To move"), 60, 1, 999) + num("loss9", t("损失阈值 cp", "Loss in cp"), 150, 1, 3000) + num("plies9", t("解答半回合", "Line plies"), 5, 1, 16) + depth}</div>
- ${btn("mine", t("本地分析主线", "Analyze main lines"), "primary")}
- <p>${t("Stockfish 逐着分析，结果只是候选。仅分析标准棋主线，最多 500 个位置。", "Local Stockfish suggestions only. Standard chess main lines, up to 500 positions.")}</p>`;
+ <label><input type="checkbox" id="variations200">${t("包含 PGN 分支","Include PGN variations")}</label>
+ ${btn("mine", t("本地分析", "Analyze locally"), "primary")}
+ <p>${t("Stockfish 逐着分析，结果只是候选。仅标准棋，每次最多 500 个位置。", "Local Stockfish suggestions only. Standard chess, up to 500 positions.")}</p>`;
     }
     if (tab === "similar") {
       el("inputs9").innerHTML =
@@ -386,8 +387,9 @@ export function forge(current, gameFen, basket, saved) {
     const games = [];
     if (files.reduce((n, f) => n + f.size, 0) + text.length > 8e6)
       throw Error("PGN ≤ 8 MB");
-    if (text) games.push(...parseGames(text));
-    for (const f of files) games.push(...parseGames(await f.text(), f.name));
+    const include=el("variations200").checked;
+    if (text) games.push(...parseGames(text,"PGN",include));
+    for (const f of files) games.push(...parseGames(await f.text(), f.name,include));
     const errors = games.filter((g) => g.error);
     const steps = games.flatMap((g) =>
       g.moves.filter(
@@ -422,14 +424,14 @@ export function forge(current, gameFen, basket, saved) {
       const rows =
         s.fen === prev
           ? results
-          : await desk.puzzleAnalysis({ position: s.fen, depth });
+          : await desk.puzzleAnalysis({ position: s.fen, depth,background:true });
       if (cancel) break;
       if (!rows?.length)
         throw Error(t("引擎没有返回主线", "Engine returned no line"));
       prev = s.after;
       results = position(s.after).isEnd()
         ? []
-        : await desk.puzzleAnalysis({ position: s.after, depth });
+        : await desk.puzzleAnalysis({ position: s.after, depth,background:true });
       if (cancel) break;
       const x = extract(s, rows, results, opts);
       if (x) add(x);
@@ -597,6 +599,13 @@ export function forge(current, gameFen, basket, saved) {
           );
         }, true);
       }
+      case "tree200":
+        return work(async()=>{
+          const report=await auditTree(x,{depth:12,ms:1500,multi:3,tolerance:.3,...settings()},job=>desk.puzzleAnalysis(job),()=>cancel,(i,n)=>msg(i+" / "+n));
+          if(cancel)return msg(t("已停止","Stopped"));
+          el("engine9").textContent=report.map(r=>[r.path,r.san,r.expected?t("正解","Solution"):t("错解","Error"),r.ok===null?t("待定","Unknown"):r.ok===r.expected?t("一致","Agrees"):t("复查","Review"),r.best||"—","d"+(r.depth||"—"),r.evidence||""].join(" · ")).join("\n");
+          msg(t("复核着数 ","Moves reviewed ")+report.length+t(" · 不证明唯一解"," · Does not prove uniqueness"));
+        });
       case "audit140":
         return work(async () => {
           const cfg = {
@@ -609,7 +618,7 @@ export function forge(current, gameFen, basket, saved) {
           const report = await audit(
             x,
             cfg,
-            (j) => desk.puzzleAnalysis(j),
+            (j) => desk.puzzleAnalysis({...j,background:true}),
             () => cancel,
             (n, total) => msg(t("逐着复核 ", "Reviewing ") + n + "/" + total),
           );

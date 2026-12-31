@@ -130,10 +130,22 @@ export async function careCenter(refresh) {
               : "") +
             "<p>" +
             t(
-              "备份含战术库、棋谱库、样式及扫描草稿。增量备份先选目标，再选基线。迁移先选可信旧版程序目录或完整备份，再选目标目录。旧版自定义目录须单独迁移。",
-              "Includes tactics, lessons, styles and scan drafts. Incremental backup asks for destination then baseline. For transfer choose a trusted installation or snapshot, then a destination. Transfer older custom folders separately.",
+              "备份含战术库、棋谱库、样式及扫描草稿。增量备份先选目标，再选基线。迁移先选可信旧版程序目录或完整备份，再选目标目录。若棋谱在单独的目录，请勾选下方选项并依次选择旧程序、棋谱库与目标。",
+              "Includes tactics, lessons, styles and scan drafts. Incremental backup asks for destination then baseline. For transfer choose a trusted installation or snapshot, then a destination. For a custom library, check the option and choose the old installation, its library and the destination.",
             ) +
             "</p>" +
+            "<p>" +
+            t(
+              "增量备份可能与基线共用同一磁盘文件。独立存档请在另一块磁盘做完整备份。",
+              "Incremental copies can share files with the baseline. Use a full snapshot on a separate drive for an independent copy.",
+            ) +
+            "</p>" +
+            '<label><input type="checkbox" id="custom200">' +
+            t(
+              "迁移时另选旧版自定义棋谱库",
+              "Choose a custom legacy lesson folder during transfer",
+            ) +
+            "</label><br>" +
             b("snapshot", t("完整备份", "Full snapshot")) +
             b("incremental", t("增量备份", "Incremental")) +
             (info.profile.pending
@@ -146,7 +158,24 @@ export async function careCenter(refresh) {
         ) +
         card(
           t("试卷与草稿", "Worksheets"),
-          '<input hidden id="load10" type="file" accept=".jyws">' +
+          JSON.parse(localStorage.getItem("jyPriorSheets") || "[]")
+            .map((v, i) =>
+              b(
+                "prior:" + i,
+                t("恢复试卷 ", "Restore sheet ") +
+                  new Date(v.time).toLocaleString(),
+              ),
+            )
+            .join("") +
+            (localStorage.jySession200
+              ? "<p>" +
+                t(
+                  "有已保存课堂，可在战术课堂选择「续课」。",
+                  "A session is available. Open Classroom and choose Resume.",
+                ) +
+                "</p>"
+              : "") +
+            '<input hidden id="load10" type="file" accept=".jyws">' +
             b("load", t("打开 JYWS 试卷", "Open JYWS")) +
             (localStorage.jyPaperDraft
               ? b("draft", t("恢复上次试卷", "Last worksheet"))
@@ -251,6 +280,20 @@ export async function careCenter(refresh) {
             (l.low ? t(" · 内存偏低，已降载", " · Low memory") : ""),
         ) +
         card(
+          t("引擎任务", "Engine jobs"),
+          '<p id="queue200"></p>' +
+            b(
+              "pauseQueue",
+              t("暂停 / 继续后台复核", "Pause / resume background reviews"),
+            ) +
+            "<p>" +
+            t(
+              "课堂期间暂停排队的后台复核与 CSV 导入，优先处理课堂请求。下载会暂停，课后可续传。",
+              "Classroom requests take priority. Background reviews and CSV imports pause. Resume downloads after class.",
+            ) +
+            "</p>",
+        ) +
+        card(
           t("Lichess 批量导入", "Lichess import"),
           '<p id="job10"></p>' +
             '<label><input type="checkbox" id="slow10" ' +
@@ -314,6 +357,12 @@ export async function careCenter(refresh) {
             "<p>" +
             b("release", t("校验本地 ZIP", "Verify ZIP")) +
             b("install", t("安装本地 ZIP", "Install local ZIP")) +
+            b(
+              "toggleOffline",
+              info.offline
+                ? t("已锁定离线 · 解除", "Offline lock · Unlock")
+                : t("锁定离线模式", "Lock offline"),
+            ) +
             b("onlineStable", t("检查稳定版", "Check stable")) +
             b("onlinePreview", t("检查预览版", "Check previews")) +
             '<div id="online17"></div>' +
@@ -340,6 +389,20 @@ export async function careCenter(refresh) {
     const el = get("#job10");
     if (!el) return;
     const j = await desk.care("progress");
+    const queue = get("#queue200"),
+      a = j.engine;
+    if (queue && a)
+      queue.textContent = [
+        a.running ? t("计算中", "Running") : t("空闲", "Idle"),
+        a.paused ? t("后台暂停", "Paused") : "",
+        t("排队 ", "Queued ") + a.waiting,
+        t("完成 ", "Done ") + a.completed,
+        t("失败 ", "Failed ") + a.failed,
+        t("缓存命中 ", "Cache hits ") + a.hits,
+        a.eta && !a.paused ? "≈ " + a.eta + " s" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
     el.textContent = !j.started
       ? t("暂无任务", "Idle")
       : (j.running
@@ -396,6 +459,15 @@ export async function careCenter(refresh) {
     }
     busy = true;
     try {
+      if (k === "pauseQueue") {
+        await desk.care(k);
+        return tick();
+      }
+      if (k === "toggleOffline") {
+        await desk.care(k);
+        info = await desk.care("info");
+        return paint();
+      }
       if (k === "diagnostic")
         return await desk.save(
           "JingYa-diagnostic",
@@ -433,10 +505,22 @@ export async function careCenter(refresh) {
             return;
           await desk.care(k);
         } else {
-          const plan = await desk.care(k);
+          const plan = await desk.care(k, {
+            custom: !!get("#custom200")?.checked,
+          });
           if (!plan) return;
           const names = await confirmProfile(plan);
           if (!names.length) return;
+          if (
+            names.includes("personal.sqlite") !== names.includes("desk.json") &&
+            !confirm(
+              t(
+                "仅迁移题库或桌面设置之一，旧课程、题篮和偏好中的题号可能不再对应。仍继续？",
+                "The database and desktop settings will come from different sources. Course references may change. Continue?",
+              ),
+            )
+          )
+            return;
           await desk.care("activateProfile", { names, extras: await extras() });
         }
         info = await desk.care("info");
@@ -512,6 +596,10 @@ export async function careCenter(refresh) {
         localStorage.hideGuide10 = "1";
         return notice(t("已关闭", "Dismissed"));
       }
+      if (k.startsWith("prior:"))
+        return await open(
+          JSON.parse(localStorage.jyPriorSheets)[+k.split(":")[1]].raw,
+        );
       if (k === "draft") return await open(localStorage.jyPaperDraft);
       if (k === "load") return get("#load10").click();
       if (k === "web" || k === "stable")

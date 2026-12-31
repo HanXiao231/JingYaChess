@@ -106,7 +106,7 @@ export function solve(row, updated, editAnswer, basketIds = []) {
     feedback = engine = "";
     const profile =
       JSON.parse(localStorage.getItem(profileKey()) || "null") || settings();
-    if (resetMode) mode = gradingMode(row, q);
+    if (resetMode) mode = row.drill?"strict":gradingMode(row, q);
     d.innerHTML =
       '<div class="bar081 heading"><strong>' +
       t("棋盘答题", "Solve") +
@@ -154,7 +154,7 @@ export function solve(row, updated, editAnswer, basketIds = []) {
       '</div><div id="result082" class="notice"></div><div class="bar081" id="ops082"></div><div id="route082"></div><div class="bar081">' +
       button("hint", t("逐级提示", "Hint")) +
       button("reveal", t("答案与解析", "Solution")) +
-      (editAnswer ? button("editAnswer", t("编辑答案", "Edit answer")) : "") +
+      (editAnswer&&!row.part&&!row.drill ? button("editAnswer", t("编辑答案", "Edit answer")) : "") +
       button("undo", t("退一步", "Undo")) +
       '</div><div id="hints082"></div><details><summary>' +
       t("教师复核 · Stockfish 19", "Teacher review · Stockfish 19") +
@@ -309,7 +309,7 @@ export function solve(row, updated, editAnswer, basketIds = []) {
       .join("   ");
     find("#engine082").textContent = engine;
     find("#accept082").innerHTML =
-      trial && doc.id
+      trial && doc.id && !row.drill && !row.part
         ? button("add", t("收录为正确变化", "Add as solution")) +
           button("error", t("收录为错解", "Add as error"))
         : "";

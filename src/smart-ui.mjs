@@ -177,6 +177,6 @@ export function suggestion(item) {
     reasons.join(" · ") +
     "</div>" +
     button("apply140", t("采用建议难度", "Apply estimate")) +
-    button("audit140", t("逐着复核主线", "Review main line"))
+    button("audit140", t("逐着复核主线", "Review main line"))+button("tree200",t("复核全部小问和变化","Review all questions and lines"))
   );
 }

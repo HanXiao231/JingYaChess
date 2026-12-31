@@ -1,3 +1,4 @@
+import { mainLine } from "./puzzle-core.mjs";
 export const modes = {
   talk: ["课堂讲解", "Explain", "教师手动揭晓与推演", "Step through answers"],
   quiz: [
@@ -117,4 +118,64 @@ export function record(round, ok, now, line = []) {
   if (round.config.errors && round.missed >= round.config.errors)
     round.end = "errors";
   else if (round.index >= round.queue.length) round.end = "complete";
+}
+
+export function expandQuestions(rows) {
+  return rows.flatMap((r) => {
+    const doc = JSON.parse(r.body || "{}");
+    if (!(doc.questions?.length > 1)) return [r];
+    return doc.questions.map((q, i) => ({
+      ...r,
+      part: i + 1,
+      body: JSON.stringify({ ...doc, questions: [q] }),
+      answer: mainLine(q.root),
+    }));
+  });
+}
+
+// Follow the main attacking choice and split at each recorded defense.
+export function defenseDrills(rows) {
+  const drills = [];
+  function add(row) {
+    if (drills.length >= 200)
+      throw Error(
+        "超过200个练习，请减少题量 / Select fewer puzzles (max 200 drills)",
+      );
+    drills.push(row);
+  }
+  for (const r of rows) {
+    const doc = JSON.parse(r.body || "{}"),
+      q = doc.questions?.[0];
+    if (!q?.root?.children.length) {
+      add(r);
+      continue;
+    }
+    function walk(node, depth, route) {
+      const choices = node.children.filter((x) => x.correct !== false);
+      if (!choices.length) {
+        if (!route.length) {
+          add(r);
+          return;
+        }
+        let child;
+        for (const m of route.slice().reverse())
+          child = { ...m, children: child ? [child] : [] };
+        const root = { children: [child] };
+        add({
+          ...r,
+          drill: true,
+          body: JSON.stringify({
+            ...doc,
+            questions: [{ ...q, mode: "strict", root }],
+          }),
+          answer: mainLine(root),
+        });
+        return;
+      }
+      for (const m of depth % 2 ? choices : choices.slice(0, 1))
+        walk(m, depth + 1, [...route, m]);
+    }
+    walk(q.root, 0, []);
+  }
+  return drills;
 }

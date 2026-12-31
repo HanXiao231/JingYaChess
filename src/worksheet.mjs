@@ -68,6 +68,7 @@ export function printable(row, { teacher = false, english = false } = {}) {
   const fen = row.fen.trim().split(/\s+/);
   const item = {
     board: fen[0],
+    ...(row.body&&JSON.parse(row.body).flipped===true?{flipped:true}:{}),
     black: fen[1] === "b",
     prompts: qs.map((q) => (english ? q.en || q.zh : q.zh || q.en) || ""),
   };
@@ -186,7 +187,7 @@ export function diagram(
   if (![dark, light].every((c) => /^#[0-9a-f]{6}$/i.test(c)))
     throw Error("Invalid color");
   const flip =
-    orientation === "black" || (orientation === "solver" && item.black);
+    orientation === "black" || (orientation==="original"&&item.flipped) || (orientation === "solver" && item.black);
   const board = parseBoardFen(item.board).unwrap();
   const pad = coords ? 34 : 0;
   let svg =

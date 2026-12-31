@@ -189,3 +189,17 @@ module.exports = {
   info,
   free,
 };
+
+module.exports.libraryEntries=function(dir){
+ const entries=[];
+ for(const name of names.slice(1,4)){
+  const file=join(dir,name);
+  if(!fs.existsSync(file))continue;
+  const stat=fs.lstatSync(file);
+  if(!stat.isFile()||stat.isSymbolicLink())throw Error("Invalid library");
+  JSON.parse(fs.readFileSync(file,"utf8"));
+  entries.push({name,file,size:stat.size,hash:care.hash(file)});
+ }
+ if(!entries.some(e=>e.name==="library.json"))throw Error("未找到棋谱库 / Missing library.json");
+ return entries;
+}

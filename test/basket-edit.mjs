@@ -4,7 +4,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 const dir = fs.mkdtempSync(path.resolve(".build/basket171-"));
 const app = await _electron.launch({
-  executablePath: path.resolve("release/静雅棋境-1.10.0/静雅棋境.exe"),
+  executablePath: path.resolve("release/静雅棋境-2.0.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {
@@ -59,6 +59,12 @@ try {
   );
   await p.dblclick('[data-pid="1000001"]');
   await p.click("#solver [data-do=editAnswer]");
+  await p
+    .locator("#author [data-do=compare200]")
+    .evaluate((b) => (b.closest("details").open = true));
+  await p.click("#author [data-do=compare200]");
+  await p.check("#source200 [data-adopt=source]");
+  await p.click("#source200 [data-do=adopt200]");
   await p.fill("#author [data-key=title]", "Updated");
   await p.click("#savePuzzle");
   await p.waitForSelector("#solver", { state: "detached" });

@@ -8,7 +8,7 @@ const exe = path.resolve("release/静雅棋境-" + version + "/静雅棋境.exe"
 let root;
 for (const step of [0, 1, 2]) {
   const app = await _electron.launch({
-    executablePath: exe,
+    executablePath: step===0&&process.env.JY_LEGACY_EXE?process.env.JY_LEGACY_EXE:exe,
     env: { ...process.env, JY_TEST_DIR: dir },
   });
   try {

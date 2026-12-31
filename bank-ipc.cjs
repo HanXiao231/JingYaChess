@@ -75,6 +75,18 @@ module.exports = (ipc, app, state, stop) => {
     try {
       if (op === "courseRows")
         return db.courseRows(q.ids, require("./puzzle-core.cjs"));
+      if (op === "sampleRefs") {
+        const core = require("./puzzle-core.cjs"),
+          { clean, key } = require("./bank.cjs");
+        if (!Array.isArray(q.items) || q.items.length > 100)
+          throw Error("Invalid course size");
+        return Object.fromEntries(
+          q.items.map((raw, i) => {
+            const item = clean(raw, core);
+            return [i + 1, { item, digest: key(item) }];
+          }),
+        );
+      }
       if (op === "matchCourse") {
         const core = require("./puzzle-core.cjs");
         const match = db.matchCourse(q.entries, core);
@@ -135,7 +147,7 @@ module.exports = (ipc, app, state, stop) => {
           ),
         };
       }
-      if (op === "export") {
+      if (op === "export" || op === "previewExport") {
         const prev = db.list().find((x) => x.id === q.update);
         const meta = {
           name:
@@ -149,6 +161,17 @@ module.exports = (ipc, app, state, stop) => {
           license: "",
         };
         if (!meta.name) throw Error("请输入名称 / Enter a name");
+        if (op === "previewExport") {
+          const { category, side, number, filter: where, ids, banks } = q.query;
+          return await run({
+            dir,
+            base: file,
+            meta,
+            query: { category, side, number, filter: where, ids, banks },
+            include: q.include,
+            previewOnly: true,
+          });
+        }
         const res = await dialog.showSaveDialog({
           defaultPath: meta.name.replace(/[\\/:*?"<>|]/g, "-") + ".jybank",
           filters: filter,
@@ -158,7 +181,14 @@ module.exports = (ipc, app, state, stop) => {
           throw Error("Use .jybank");
         const { category, side, number, filter: where, ids, banks } = q.query;
         const query = { category, side, number, filter: where, ids, banks };
-        return await run({ dir, base: file, file: res.filePath, meta, query });
+        return await run({
+          dir,
+          base: file,
+          file: res.filePath,
+          meta,
+          query,
+          include: q.include,
+        });
       }
       if (op === "install" || op === "remove" || op === "toggle") {
         if (

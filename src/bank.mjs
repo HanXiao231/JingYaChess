@@ -144,6 +144,54 @@ export async function bankCenter(query, ids, apply, source) {
         "Up to 100,000 puzzles. Updates append to an installed bank. Includes prompts, hints, explanations, lines and sources. Excludes notes, stars and usage. Share only authorized content.",
       ) +
       "</p>" +
+      ["tags", "hints", "notes"]
+        .map(
+          (k, i) =>
+            '<label><input type="checkbox" checked id="share200' +
+            k +
+            '">' +
+            [
+              t("主题标签", "Tags"),
+              t("提示与标记", "Hints and marks"),
+              t("公开解析", "Explanations"),
+            ][i] +
+            "</label>",
+        )
+        .join("") +
+      "<p>" +
+      t(
+        "始终包含局面、题干、答案和来源。预览列出前三道题的实际公开字段。",
+        "Position, prompts, solutions and sources are always included. Preview shows up to three projected items.",
+      ) +
+      "</p>" +
+      "<details><summary>" +
+      t("质量与先手配额", "Quality and side quotas") +
+      "</summary>" +
+      [
+        ["likes", "最低好评", "Min. likes"],
+        ["plays", "最低实战次数", "Min. plays"],
+        ["deviation", "最大偏差", "Max. deviation"],
+        ["plies", "最多半回合", "Max. plies"],
+        ["total", "目标题数", "Total puzzles"],
+        ["white", "白先比例 %", "White %"],
+      ]
+        .map(
+          ([key, z, en]) =>
+            "<label>" +
+            t(z, en) +
+            '<input type="number" min="0" step="1" id="rule200' +
+            key +
+            '" style="width:90px"></label>',
+        )
+        .join("") +
+      "<p>" +
+      t(
+        "留空不限。先手比例须配合目标题数。质量条件排除缺失数据，按当前范围顺序选取。",
+        "Blank means unlimited. Set a total for a side quota. Quality filters exclude unknown values. Uses selection order.",
+      ) +
+      "</p></details>" +
+      b("previewExport", t("预览分享内容", "Preview shared fields")) +
+      '<pre style="white-space:pre-wrap;max-height:180px;overflow:auto" id="preview200"></pre>' +
       b("save", t("保存 .jybank", "Save .jybank"), "main10");
   }
   async function run(k, arg) {
@@ -176,7 +224,7 @@ export async function bankCenter(query, ids, apply, source) {
         await desk.bank("associate");
         return msg(t("已注册打开方式", "File association registered"));
       }
-      if (k === "save") {
+      if (k === "save" || k === "previewExport") {
         const scope = get("#scopeBank").value;
         const q =
           scope === "current"
@@ -189,12 +237,71 @@ export async function bankCenter(query, ids, apply, source) {
                   ? { category: scope }
                   : { category: "all", banks: [scope] };
         msg(t("正在核对答案并打包…", "Checking solutions and packing…"));
-        const result = await desk.bank("export", {
-          name: get("#bankName").value,
-          author: get("#bankAuthor").value,
-          query: q,
-          update: get("#bankVersion").value,
-        });
+        const rules = {};
+        for (const key of [
+          "likes",
+          "plays",
+          "deviation",
+          "plies",
+          "total",
+          "white",
+        ]) {
+          const input = get("#rule200" + key);
+          if (!input.reportValidity()) return;
+          if (input.value !== "") rules[key] = +input.value;
+        }
+        if (rules.white != null && !rules.total)
+          throw Error(t("请填写目标题数", "Specify the total first"));
+        const result = await desk.bank(
+          k === "save" ? "export" : "previewExport",
+          {
+            include: {
+              rules,
+              ...Object.fromEntries(
+                ["tags", "hints", "notes"].map((key) => [
+                  key,
+                  get("#share200" + key).checked,
+                ]),
+              ),
+            },
+            name: get("#bankName").value,
+            author: get("#bankAuthor").value,
+            query: q,
+            update: get("#bankVersion").value,
+          },
+        );
+        if (k === "previewExport") {
+          get("#preview200").textContent = result.sample
+            .map(
+              (x, i) =>
+                "#" +
+                (i + 1) +
+                " " +
+                [
+                  x.title,
+                  x.fen,
+                  x.tags,
+                  x.source || x.sourceId,
+                  x.answer,
+                  ...(x.questions || []).flatMap((q) => [
+                    q.zh,
+                    q.en,
+                    q.hint,
+                    q.notes,
+                    JSON.stringify(q.root),
+                  ]),
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+            )
+            .join("\n\n");
+          return msg(
+            t("预览题数 ", "Puzzles ") +
+              result.total +
+              " · " +
+              size(result.bytes),
+          );
+        }
         return msg(
           result
             ? t("已导出 ", "Exported ") +
@@ -362,6 +469,10 @@ export async function bankCenter(query, ids, apply, source) {
       working = false;
     }
   }
+  d.addEventListener("input", () => {
+    const p = get("#preview200");
+    if (p) p.textContent = "";
+  });
   d.onclick = (e) => {
     const action = e.target.closest("[data-do]")?.dataset.do;
     if (action) run(...action.split(":"));

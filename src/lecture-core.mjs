@@ -15,7 +15,7 @@ export function start(row, mode = "quiz", orientation = "white", index = 0) {
       q.goal = "mate";
     }
   }
-  q.mode=gradingMode(row,q);
+  q.mode = gradingMode(row, q);
   const pos = position(row.fen);
   return {
     row,
@@ -46,7 +46,7 @@ export function advance(b, input, manual = false) {
     pos,
     node,
     input,
-    autoGrade ? {...b.q,initial:b.steps[0].pos} : { mode: "show" },
+    autoGrade ? { ...b.q, initial: b.steps[0].pos } : { mode: "show" },
     1 + Math.floor(b.at / 2),
   );
   b.steps.splice(++b.at, Infinity, {
@@ -74,6 +74,7 @@ export function duplicate(b) {
     ...b,
     steps: b.steps.map((s) => ({ ...s, pos: s.pos.clone() })),
     ink: structuredClone(b.ink),
+    layers: structuredClone(b.layers),
     undo: [],
     redo: [],
   };

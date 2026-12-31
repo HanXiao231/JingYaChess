@@ -4,7 +4,7 @@
 
 JingYaChess (静雅棋境) is an offline chess teaching app. Prepare multi-chapter lessons, draw on the board, import positions from screenshots and analyze games locally with Stockfish. In version 0.7.1, **Next Move** follows the main line. Select a variation in the move list to explore it.
 
-[1.10.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.10.0) · [Grading, layouts and print tools](docs/战术系统/1.10.0.md)
+[2.0.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v2.0.0) · [Classroom continuity, libraries and courses](docs/战术系统/2.0.0.md)
 
 [1.6.0 teacher preview](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.6.0) · [Batch selection and screenshot review](docs/战术系统/1.6.0.md)
 
@@ -52,7 +52,7 @@ Screenshot recognition uses local templates generated from original SVG pieces a
 
 ## 简体中文
 
-[1.10.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.10.0) · [智能判题、自由排版与打印](docs/战术系统/1.10.0.md)
+[2.0.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v2.0.0) · [课堂续讲、资料管理与课程](docs/战术系统/2.0.0.md)
 
 [1.6.0 教师预览版](https://github.com/HanXiao231/JingYaChess/releases/tag/v1.6.0) · [批量选题与截图复核](docs/战术系统/1.6.0.md)
 

@@ -703,7 +703,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           : "p.id";
       if (q.exportBank)
         return db
-          .prepare("SELECT p.*" + from + " ORDER BY " + order + " LIMIT 100001")
+          .prepare("SELECT p.*" + from + " ORDER BY " + order)
           .iterate(
             ...args,
             ...(q.category === "basket" ? [JSON.stringify(q.ids || [])] : []),
@@ -749,6 +749,8 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
 function register(ipc, app, data, interrupted,home=path.dirname(data)) {
   const portable=require("./portable.cjs")
   let plan,release,controller,downloaded
+  const offlineFile=path.join(data,"offline-only.flag")
+  const offline=()=>fs.existsSync(offlineFile)&&fs.readFileSync(offlineFile,"utf8")==="offline"
   const handoff=path.join(data,"desk.json")
   const pointer = path.join(data, "tactics-path.txt");
   const file = path.join(__dirname, "starter.sqlite");
@@ -832,7 +834,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
   const progress = () => ({
     ...task,
     paused: !!(task.manual || classroom),
-    classroom,
+    classroom,engine:analysis.info(),downloading:!!controller,
   });
   const checkpoint = () => path.join(dir, "import.json");
   ipc.handle("care", async (event, op, q) => {
@@ -840,6 +842,13 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       const r = await dialog.showOpenDialog({ properties: [kind], filters });
       return r.canceled ? null : r.filePaths[0];
     };
+    if(op==="toggleOffline"){
+      if(offline())fs.unlinkSync(offlineFile);
+      else{fs.writeFileSync(offlineFile,"offline",{flag:"wx"});controller?.abort();release=null}
+      return offline()
+    }
+    if(offline()&&["website","download","checkVersion"].includes(op))throw Error("已锁定离线模式 / Offline lock enabled");
+    if(op==="pauseQueue"){analysis.pause(!analysis.info().manual);return}
     if(op==="profileInfo")return portable.info(home,data)
     if(op==="handoff")return fs.existsSync(path.join(path.dirname(data),"profile.json"))?service.read(handoff,null):null
     if(op==="loaded"){
@@ -867,12 +876,12 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       return;
     }
     if (op === "cache") {
-      await event.sender.session.clearCache();
+      analysis.clear();await event.sender.session.clearCache();
       return;
     }
     if (op === "progress") return progress();
     if (op === "class") {
-      classroom = !!q.active;
+      classroom = !!q.active;analysis.classroom(classroom);if(classroom)controller?.abort();
       return;
     }
     if (op === "priority") {
@@ -886,7 +895,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
     if (op === "stop") {
       for (const cancel of searches.values()) cancel();
       if (task.running) task.cancel = true;
-      cancelAnalysis?.();
+      analysis.stop();cancelAnalysis?.();controller?.abort();
       engine.halt?.();
       return;
     }
@@ -943,7 +952,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       );
     if (op === "info" || op === "settings" || op === "location")
       return {
-        ...care.info(),profile:portable.info(home,data),
+        ...care.info(),offline:offline(),profile:portable.info(home,data),
         dir,
         interrupted,
         cache: await event.sender.session.getCacheSize(),
@@ -970,7 +979,8 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
       plan=null
       const src=await choose()
       if(!src)return
-      const entries=portable.inspect(src)
+      const entries=portable.inspect(src);
+      if(!fs.existsSync(path.join(src,"snapshot.json"))&&q.custom){const custom=await choose();if(!custom)return;const extra=portable.libraryEntries(custom);entries.splice(0,entries.length,...entries.filter(e=>!["library.json","session.json","safety.json"].includes(e.name)),...extra)}
       const dest=await choose()
       if(!dest)return
       plan={entries,dest}
@@ -1205,10 +1215,7 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
     }
   }
   const { Engine } = require("./engine.cjs");
-  let busy = false;
-  ipc.handle("puzzle-analysis", async (_, job) => {
-    if (busy) throw Error("Engine busy");
-    busy = true;
+  const analysis=require("./analysis-queue.cjs").analysisQueue(async job=>{
     let worker;
     try {
       const core=require("./puzzle-core.cjs"), start=core.position(job.position);
@@ -1245,9 +1252,9 @@ function register(ipc, app, data, interrupted,home=path.dirname(data)) {
     } finally {
       cancelAnalysis = null;
       worker?.stop();
-      busy = false;
     }
   });
+  ipc.handle("puzzle-analysis",(_,job)=>analysis.request({...job,resources:care.limits()}));
   ipc.handle("tactics", async (_, q) => {
     if (
       fs.existsSync(pointer) &&

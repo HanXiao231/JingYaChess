@@ -98,7 +98,7 @@ export function fixedWord(pages, l) {
 export function editableBoard(item, orientation, mm, opts) {
   const board = parseBoardFen(item.board).unwrap();
   const flip =
-    orientation === "black" || (orientation === "solver" && item.black);
+    orientation === "black" || (orientation==="original"&&item.flipped) || (orientation === "solver" && item.black);
   const roles = ["king", "queen", "rook", "bishop", "knight", "pawn"];
   const unit = tw(mm / 8);
   let xml =

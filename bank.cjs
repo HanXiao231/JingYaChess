@@ -19,6 +19,7 @@ function key(r) {
       r.answer,
       r.questions || null,
       r.title || "",
+      ...(r.flipped === true ? ["flipped"] : []),
     ]),
   );
 }
@@ -102,18 +103,66 @@ function unpack(buf, core) {
     items,
   };
 }
-function rowsFrom(query, core) {
+function projection(item, include = {}) {
+  function visit(n) {
+    if (include.hints === false) {
+      n.hint = "";
+      delete n.mark;
+    }
+    if (include.notes === false) n.note = "";
+    n.children.forEach(visit);
+  }
+  if (include.tags === false) item.tags = "";
+  for (const q of item.questions || []) {
+    if (include.notes === false) q.notes = "";
+    if (include.hints === false) q.hint = "";
+    visit(q.root);
+  }
+  return item;
+}
+function rowsFrom(query, core, include) {
   const seen = new Map(),
     items = [];
+  const rules = include?.rules || {};
+  const limits = {
+    likes: 1e7,
+    plays: 1e9,
+    deviation: 1000,
+    plies: 256,
+    total: 100000,
+    white: 100,
+  };
+  for (const [k, v] of Object.entries(rules)) {
+    if (
+      !Object.hasOwn(limits, k) ||
+      !Number.isInteger(v) ||
+      v < 0 ||
+      v > limits[k]
+    )
+      throw Error("Invalid bank filter");
+  }
+  const quota = rules.total && rules.white != null;
+  const white = Math.round(((rules.total || 0) * (rules.white || 0)) / 100);
+  const remaining = quota ? { w: white, b: rules.total - white } : null;
   for (const row of query) {
     try {
       if (items.length >= 100000)
         throw Error("请分批导出 / Split at 100000 puzzles");
-      const item = project(row, core);
+      const item = projection(project(row, core), include);
+      if (
+        (rules.likes && !(item.likes >= rules.likes)) ||
+        (rules.plays && !(item.plays >= rules.plays)) ||
+        (rules.deviation && !(item.deviation <= rules.deviation)) ||
+        (rules.plies && item.answer.trim().split(/\s+/).length > rules.plies)
+      )
+        continue;
       const digest = key(item);
       if (!seen.has(digest)) {
+        if (remaining && !remaining[item.side]) continue;
+        if (remaining) remaining[item.side]--;
         items.push(item);
         seen.set(digest, item);
+        if (rules.total && items.length === rules.total) break;
       } else {
         const first = seen.get(digest);
         first.tags = mergeTags(first.tags, item.tags);
@@ -122,6 +171,13 @@ function rowsFrom(query, core) {
       throw Error("#" + row.id + " · " + e.message);
     }
   }
+  if (rules.total && items.length !== rules.total)
+    throw Error(
+      "题量或先手配额不足 / Not enough matching puzzles: " +
+        items.length +
+        " / " +
+        rules.total,
+    );
   return items;
 }
 module.exports = { mergeTags, pack, unpack, key, clean, rowsFrom };
@@ -134,10 +190,19 @@ if (parentPort && workerData?.bank) {
   } else {
     const db = require("./tactics.cjs").openCatalog(dir, base, true);
     try {
-      const rows = rowsFrom(db.query({ ...query, exportBank: true }), core);
+      const rows = rowsFrom(
+        db.query({ ...query, exportBank: true }),
+        core,
+        workerData.include,
+      );
       const bytes = pack(meta, rows);
-      fs.writeFileSync(file, bytes, { flag: "wx", flush: true });
-      parentPort.postMessage({ total: rows.length, bytes: bytes.length });
+      if (!workerData.previewOnly)
+        fs.writeFileSync(file, bytes, { flag: "wx", flush: true });
+      parentPort.postMessage({
+        total: rows.length,
+        bytes: bytes.length,
+        sample: workerData.previewOnly ? rows.slice(0, 3) : undefined,
+      });
     } finally {
       db.close();
     }

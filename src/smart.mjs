@@ -158,7 +158,10 @@ export async function compare(pos, input, rows, tolerance, request) {
   return {
     ok: engineGrade(pair, uci, tolerance),
     depth: pair[0].depth,
-    evidence:pair.filter(r=>[uci,pair[0].pv[0]].includes(r.pv[0])).map(r=>[r.pv[0],r.kind,r.value].join(" ")).join(" / "),
+    evidence: pair
+      .filter((r) => [uci, pair[0].pv[0]].includes(r.pv[0]))
+      .map((r) => [r.pv[0], r.kind, r.value].join(" "))
+      .join(" / "),
     best: decode(pos, pair[0].pv[0]).san,
   };
 }
@@ -233,6 +236,50 @@ export async function audit(item, opt, request, stop, progress) {
     );
     results.push({ ...result, san: step.san, side: p.turn });
     p.play(step.move);
+  }
+  return results;
+}
+
+export async function auditTree(item, opt, request, stop, progress) {
+  const positions = [];
+  for (const [qi, q] of item.questions.entries()) {
+    const visit = (p, parent, path) => {
+      if (!parent.children.length) return;
+      if (positions.length >= 500)
+        throw Error(
+          "请拆分超过500个分支局面的题目 / Split trees above 500 positions",
+        );
+      positions.push({ p, parent, path });
+      for (const [j, child] of parent.children.entries()) {
+        const next = p.clone();
+        next.play(decode(p, child.uci).move);
+        visit(next, child, path + "." + (j + 1));
+      }
+    };
+    visit(position(item.fen), q.root, "Q" + (qi + 1));
+  }
+  const results = [];
+  for (const [index, { p, parent, path }] of positions.entries()) {
+    if (stop()) break;
+    progress(index + 1, positions.length);
+    const job = { ...opt, position: fen(p), background: true };
+    const rows = await request(job);
+    for (const [j, child] of parent.children.entries()) {
+      if (stop()) return results;
+      const comparison = await compare(
+        p,
+        child.uci,
+        rows,
+        opt.tolerance,
+        (restrict) => request({ ...job, restrict }),
+      );
+      results.push({
+        ...comparison,
+        path: path + "." + (j + 1),
+        san: decode(p, child.uci).san,
+        expected: child.correct !== false,
+      });
+    }
   }
   return results;
 }

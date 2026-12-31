@@ -1,3 +1,5 @@
+import { courseSamples } from "./curriculum.mjs";
+import { isEnglish } from "./language.mjs";
 import { t, esc, button as btn } from "./puzzle-editor.mjs";
 import { courseData } from "./forge-core.mjs";
 import { openSheet } from "./sheet-ui.mjs";
@@ -154,6 +156,7 @@ export function coursePanel(root, basket, msg) {
       u = c.units[j];
     root.innerHTML = `<div><h3>${t("课程体系", "Curriculum")}</h3><div class="row7"><select id="course9">${doc.courses.map((r, n) => `<option value="${n}" ${i === n ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
  ${btn("export", t("导出课程（含答案）", "Export with answers"))}</div>
+ <details><summary>${t("添加配套示范、课堂与作业题", "Add ready-to-teach exercises")}</summary><p>${t("另建课程副本，每个知识点含示范、换色和左右镜像三种练习。示例不代表唯一解。", "Adds a separate course with a demonstration, color reversal and file reflection per topic. Examples need not be unique.")}</p>${btn("samples:0", t("启蒙与战术 · 39题", "Fundamentals · 39")) + btn("samples:1", t("残局与杀法 · 45题", "Endgames · 45"))}</details>
  <div class="row7"><input id="new9" maxlength="120" placeholder="${t("输入新名称", "New name")}">${btn("newCourse", t("新课程", "New course")) + btn("newUnit", t("加知识点", "Add unit"))}</div>
  <label>${t("导入课程副本 · JSON 文本", "Import copies · JSON text")}<input type="file" id="courseFile9" accept=".txt,.json"></label>
  <p>${t("新版课程可跨电脑使用，包含题目、答案及公开解析，不含私人备注。请先核对手填内容，仅与教师分享。", "Portable courses include puzzles, answers and explanations without private notes. Review free text before sharing with teachers.")}</p>
@@ -222,6 +225,28 @@ export function coursePanel(root, basket, msg) {
         u = c.units[j],
         name = find("#new9").value.trim(),
         n = +k;
+      if (a === "samples") {
+        if (doc.courses.length >= 50) throw Error("50 courses");
+        const sample = builtIns().courses[n];
+        sample.name += " · " + t("配套练习", "Practice");
+        const records = courseSamples(n, isEnglish());
+        sample.units.forEach((u, index) => {
+          u.sets = [[3 * index + 1], [3 * index + 2], [3 * index + 3]];
+        });
+        const puzzles = await desk.bank("sampleRefs", {
+          items: records.flat(),
+        });
+        const copy = await importCourse(
+          { version: 2, courses: [sample], puzzles },
+          50 - doc.courses.length,
+        );
+        if (!copy) return;
+        i = doc.courses.length;
+        j = 0;
+        doc.courses.push(...copy.courses);
+        update();
+        return msg(t("已添加配套课程", "Course added"));
+      }
       if (a === "export")
         return desk.save(c.name, "txt", await portableCourse(c));
       if (a === "unit") {

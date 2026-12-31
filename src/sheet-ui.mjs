@@ -1,3 +1,4 @@
+import {mainLine} from "./puzzle-core.mjs";
 import { zipSync } from "fflate";
 import { openHandout } from "./handout-ui.mjs";
 import {
@@ -210,6 +211,7 @@ export async function openSheet(ids, selected, supplied, saved) {
     size: 0,
     landscape: false,
   };
+  let recordedDraft=false;
   let o = {
     ...structuredClone(defaults),
     ...JSON.parse(localStorage.getItem("jyPrint1") || "{}"),
@@ -272,6 +274,17 @@ export async function openSheet(ids, selected, supplied, saved) {
           : 'value="' + esc(o[k]) + '"') +
         ">") +
     "</label>";
+  const questionSets = new WeakMap();
+  function partSelector(row,i){
+    if(!row.body)return "";
+    if(!questionSets.has(row)){
+      const qs=JSON.parse(row.body).questions;
+      if(!(qs?.length>1))return "";
+      questionSets.set(row,{qs,selected:qs.map((_,index)=>index)});
+    }
+    const {qs,selected}=questionSets.get(row);
+    return '<details><summary>'+t("小问","Questions")+' · '+selected.length+"/"+qs.length+'</summary>'+qs.map((q,j)=>'<label>Q'+(j+1)+'<input type="checkbox" data-part="'+i+'" value="'+j+'" '+(selected.includes(j)?"checked":"")+'></label>').join("")+'</details>';
+  }
   const picked = new Set(),
     history = [];
   function checkpoint() {
@@ -472,7 +485,7 @@ export async function openSheet(ids, selected, supplied, saved) {
             ) +
             '" value="' +
             esc(r.printLabel || "") +
-            '">',
+            '">'+partSelector(r,j),
         )
         .join("") +
       '</div><div class="canvas"></div><div class="tools">' +
@@ -622,6 +635,7 @@ export async function openSheet(ids, selected, supplied, saved) {
         ["white", t("白下", "White")],
         ["black", t("黑下", "Black")],
         ["solver", t("答题方下", "Solver")],
+        ["original",t("题目原向","Original")],
       ]) +
       field("dark", t("深格", "Dark"), "color") +
       field("coords", t("坐标", "Coordinates"), "checkbox") +
@@ -724,10 +738,18 @@ export async function openSheet(ids, selected, supplied, saved) {
             " mm") +
         (l.small ? t(" · 棋盘偏小", " · Small board") : "");
       try {
-        localStorage.setItem(
-          "jyPaperDraft",
-          JSON.stringify({ type: "JingYaSheet1", rows, options: o }),
-        );
+        const latest=JSON.stringify({type:"JingYaSheet1",rows,options:o});
+        const last=localStorage.getItem("jyPaperDraft");
+        if(!recordedDraft&&last&&last!==latest){
+          try{
+            const old=JSON.parse(localStorage.getItem("jyPriorSheets")||"[]");
+            const prior=[{time:Date.now(),raw:last},...old.filter(f=>f.raw!==last)].slice(0,4);
+            while(prior.length>1&&JSON.stringify(prior).length>1500000)prior.pop();
+            if(last.length<=1500000)localStorage.setItem("jyPriorSheets",JSON.stringify(prior));
+          }catch{}
+        }
+        recordedDraft=true;
+        localStorage.setItem("jyPaperDraft",latest);
       } catch {
         find(".note").textContent = t(
           "空间不足，草稿未保存",
@@ -1052,6 +1074,18 @@ export async function openSheet(ids, selected, supplied, saved) {
           : "auto"
         : "off";
       return render();
+    }
+    if(el.dataset.part!=null){
+      const i=+el.dataset.part,row=rows[i],{qs}=questionSets.get(row);
+      const selected=[...d.querySelectorAll('[data-part="'+i+'"]:checked')].map(box=>+box.value);
+      if(!selected.length){el.checked=true;return}
+      const questions=selected.map(j=>qs[j]);
+      checkpoint();
+      const doc=JSON.parse(row.body),answer=mainLine(questions[0].root);
+      const replacement={...row,answer,body:JSON.stringify({...doc,questions,answer})};
+      questionSets.set(replacement,{qs,selected});rows[i]=replacement;
+      el.closest("details").querySelector("summary").textContent=t("小问","Questions")+" · "+questions.length+"/"+qs.length;
+      return preview();
     }
     if (el.dataset.caption != null) {
       rows[+el.dataset.caption].printLabel = el.value.trim() || null;

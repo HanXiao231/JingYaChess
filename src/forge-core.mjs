@@ -151,7 +151,7 @@ const patterns = {
   queenEnd: [["Ke2 Qc4 kh7", "c4e6"]],
   rookEnd: [["Ke2 Rc4 kh7", "c4c6"]],
 };
-function pattern([pieces, line, rights = "-", ep = "-"]) {
+export function pattern([pieces, line, rights = "-", ep = "-"]) {
   const setup = readFen("8/8/8/8/8/8/8/8 w - - 0 1");
   for (const token of pieces.split(" "))
     setup.board.set(parseSquare(token.slice(1)), parsePiece(token[0]));
@@ -405,7 +405,7 @@ export function generateOne(kind, attempt, opts = {}) {
 
 import { parseVariant } from "chessops/pgn";
 
-export function parseGames(text, file = "PGN") {
+export function parseGames(text, file = "PGN", variations = false) {
   const out = [];
   for (const [i, game] of parsePgn(text.replace(/^\uFEFF/, "")).entries()) {
     const source = file + " · #" + (i + 1);
@@ -414,20 +414,31 @@ export function parseGames(text, file = "PGN") {
         throw Error("仅标准棋 / Standard chess only");
       const moves = [],
         p = position(game.headers.get("FEN") || INITIAL_FEN);
-      for (const { san } of game.moves.mainline()) {
-        const step = decode(p, san);
-        const row = {
-          fen: fen(p),
-          side: p.turn === "white" ? "w" : "b",
-          number: p.fullmoves,
-          ply: moves.length + 1,
-          source,
-          played: step.san,
-          uci: step.uci,
-        };
-        p.play(step.move);
-        row.after = fen(p);
-        moves.push(row);
+      const stack = [{ pos: p, node: game.moves, ply: 1, branch: "" }];
+      while (stack.length) {
+        const { pos, node, ply, branch } = stack.pop();
+        const children = variations ? node.children : node.children.slice(0, 1);
+        const next = [];
+        for (const [j, child] of children.entries()) {
+          const step = decode(pos, child.data.san),
+            out = pos.clone();
+          out.play(step.move);
+          const path = j ? branch + " / " + ply + "." + j : branch;
+          moves.push({
+            fen: fen(pos),
+            side: pos.turn === "white" ? "w" : "b",
+            number: pos.fullmoves,
+            ply,
+            source: source + path,
+            played: step.san,
+            uci: step.uci,
+            after: fen(out),
+          });
+          if (moves.length > 20000 || path.length > 1024)
+            throw Error("PGN too large");
+          next.push({ pos: out, node: child, ply: ply + 1, branch: path });
+        }
+        for (let k = next.length - 1; k >= 0; k--) stack.push(next[k]);
       }
       if (!moves.length) throw Error("未读到走法 / No moves");
       out.push({ source, moves });

@@ -1,3 +1,4 @@
+import {defenseDrills,expandQuestions} from "./practice-core.mjs";
 import {
   forms,
   formFor,
@@ -174,6 +175,8 @@ export function practice(page, selected, ws, query, refresh) {
  ${custom ? check("clock8", t("启用计时", "Timed"), o.clock) : ""}
  ${rush || custom ? check("inc8", t("由易到难", "Increasing difficulty"), o.increasing) : ""}
  ${!rush && !["timed", "streak"].includes(mode) ? check("auto8", t("自动切题", "Auto advance"), o.auto) : ""}
+ ${check("allParts200",t("逐问训练（最多200问）","All questions (max 200)"),o.parts)}
+ ${check("defense200",t("主攻路线逐个练防守（走棋题）","Drill recorded defenses (moves)"),o.defenses)}
  ${check("first8", t("仅判首着", "First move only"), o.first)}
  ${check("manual8", t("手动应招", "Manual replies"), o.manual)}
  ${check("log8", t("保留本轮回顾", "Round review"), prefs.log)}
@@ -241,7 +244,7 @@ export function practice(page, selected, ws, query, refresh) {
       auto: on("auto8"),
       clock: on("clock8"),
       manual: on("manual8"),
-      first: on("first8"),
+      first: on("first8"),parts:on("allParts200"),defenses:on("defense200"),
     };
     if (find("#log8"))
       Object.assign(prefs, {
@@ -312,7 +315,12 @@ export function practice(page, selected, ws, query, refresh) {
       lecture(rows, selected, basket(ws).ids, query, entry);
       return;
     }
-    run(rows, cfg);
+    const exercises=o.parts?expandQuestions(rows):rows;
+    if(exercises.length>200)throw Error(t("超过200问，请减少题量","Over 200 questions. Select fewer puzzles."));
+    if(o.defenses&&cfg.form==="move"){
+      cfg.first=false;return run(defenseDrills(exercises),cfg)
+    }
+    run(exercises,cfg);
   }
   function run(rows, cfg) {
     reset();
@@ -349,13 +357,14 @@ export function practice(page, selected, ws, query, refresh) {
     if (round.end) return summary();
     const r = round.queue[round.index];
     b = start(r, "quiz", "side");
+    if(r.drill)b.q.mode="strict";
     form = round.config.form === "move" ? null : formFor(b, round.config.form);
     chosen = manualMove = null;
     waiting = answered = assisted = false;
     status = "";
     d.innerHTML =
       header(name(mode)) +
-      `<div class="board8"><section><div class="surface7"><div class="position8"></div><svg class="ink" viewBox="0 0 800 800"></svg></div></section><section class="panel8"><div class="row7"><b>#${r.id}</b>${btn("flip", t("翻转", "Flip"))}${btn("stop", t("结束本轮", "End round"))}</div>
+      `<div class="board8"><section><div class="surface7"><div class="position8"></div><svg class="ink" viewBox="0 0 800 800"></svg></div></section><section class="panel8"><div class="row7"><b>#${r.id}${r.part?" · Q"+r.part:""}</b>${btn("flip", t("翻转", "Flip"))}${btn("stop", t("结束本轮", "End round"))}</div>
  <h2>${esc((isEnglish() ? b.q.en : b.q.zh) || b.q.zh || b.q.en || t("找出最佳着法", "Find the best move"))}</h2><p id="turn8"></p><div id="feedback8" aria-live="polite"></div>
  <div class="formAnswer8">${form?.html || ""}</div><div class="row7" ${form ? "hidden" : ""}>${select(
    "promo8",
@@ -547,7 +556,7 @@ export function practice(page, selected, ws, query, refresh) {
  <div class="row7">${btn("again", t("再练一轮", "Repeat"), "primary") + btn("menu", t("清除并返回", "Clear and return"))}
  ${missed.length ? btn("retry", t("重练错题", "Retry misses")) + btn("add", t("错题入篮", "Add misses to basket")) : ""}</div>
  <p class="warning8"></p>
- ${round.config.log ? round.history.map(({ row, ok, line }, j) => `<details><summary>${ok ? "✓" : "×"}　#${row.id}　${esc(line.join(" ") || t("未记棋步", "No moves"))}</summary><p>${esc(row.answer || mainLine(start(row).q.root))}</p><p>${esc(start(row).q.notes)}</p>${btn("review:" + j, t("查看棋盘与解析", "Review position"))}</details>`).join("") : t("本轮未记录单题结果。", "Individual answers were not recorded.")}</section>`;
+ ${round.config.log ? round.history.map(({ row, ok, line }, j) => `<details><summary>${ok ? "✓" : "×"}　#${row.id}${row.part?" · Q"+row.part:""}　${esc(line.join(" ") || t("未记棋步", "No moves"))}</summary><p>${esc(row.answer || mainLine(start(row).q.root))}</p><p>${esc(start(row).q.notes)}</p>${btn("review:" + j, t("查看棋盘与解析", "Review position"))}</details>`).join("") : t("本轮未记录单题结果。", "Individual answers were not recorded.")}</section>`;
   }
   async function action(a, k) {
     switch (a) {

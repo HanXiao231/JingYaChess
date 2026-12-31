@@ -49,7 +49,7 @@ fs.copyFileSync("src/class.css", out + "/class.css");
 fs.copyFileSync("src/style.css", out + "/style.css");
 for (const f of [
   "portable.cjs","care.cjs","bank.cjs","bank-db.cjs","bank-ipc.cjs",
-  "engine.cjs",
+  "engine.cjs","analysis-queue.cjs",
   "src/analysis.css",
   "src/scan.css",
   "src/appearance.css",

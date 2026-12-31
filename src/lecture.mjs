@@ -1,4 +1,12 @@
 import {
+  syncInk,
+  bindings,
+  keymap,
+  recoverClass,
+  saveClass,
+} from "./class-session.mjs";
+import { diagram, printable } from "./worksheet.mjs";
+import {
   start,
   mirror,
   here,
@@ -55,7 +63,10 @@ export function lecture(
   d.className = "studio";
   document.body.append(d);
   d.showModal();
-  desk.care("class",{active:true});d.addEventListener("close",()=>desk.care("class",{active:false}),{once:true});
+  desk.care("class", { active: true });
+  d.addEventListener("close", () => desk.care("class", { active: false }), {
+    once: true,
+  });
   const cfg = {
     mode: "quiz",
     orientation: "white",
@@ -91,7 +102,8 @@ export function lecture(
     later = new Set(),
     seen = new Set();
   const board = () => boards[active];
-  if(link) d.addEventListener("close",()=>link.exit(board()?.row),{once:true});
+  if (link)
+    d.addEventListener("close", () => link.exit(board()?.row), { once: true });
   const newBoard = (r, j) => start(r, lessonMode, cfg.orientation, j);
   const modes = () => [
     ["quiz", "课堂答题", "Solve"],
@@ -100,6 +112,142 @@ export function lecture(
     ["show", "仅展示", "Display"],
     ["setup", "临时摆棋", "Set up"],
   ];
+  const sessionKey = "jySession200";
+  let autosave,
+    engineBusy = false,
+    armed = !localStorage.getItem(sessionKey);
+  const eligible = () =>
+    !link &&
+    rows.length <= 200 &&
+    rows.every((r) => Number.isSafeInteger(r.id) && r.id > 0);
+  function saveSession(auto = false) {
+    if (!eligible() || layout === "compare") {
+      if (!auto)
+        throw Error(
+          t(
+            "单盘或多盘题库课堂可保存，最多200题",
+            "Use a library lesson of up to 200 puzzles outside comparison mode",
+          ),
+        );
+      return;
+    }
+    const states = new Map(saved);
+    for (const b of boards) states.set(b.row, b);
+    const value = JSON.stringify(
+      saveClass(rows, board().row, states, seen, later),
+    );
+    if (value.length > 1500000)
+      throw Error(t("本课笔迹较多，请拆分课堂", "Session too large"));
+    localStorage.setItem(sessionKey, value);
+  }
+  function schedule() {
+    if (!armed || !cfg.recovery || !d.open || !eligible()) return;
+    clearTimeout(autosave);
+    autosave = setTimeout(() => {
+      try {
+        saveSession(true);
+      } catch (err) {
+        cfg.recovery = false;
+        alert(err.message);
+      }
+    }, 600);
+  }
+  d.addEventListener("pointerup", () => schedule());
+  d.addEventListener("close", () => clearTimeout(autosave));
+  function panel(title, html, click) {
+    const pop = document.createElement("dialog");
+    pop.className = "studio";
+    pop.style.cssText =
+      "max-height:80vh;width:min(720px,85vw);padding:18px;overflow:auto";
+    pop.innerHTML =
+      '<div class="row7"><h3>' +
+      title +
+      "</h3><button data-exit>×</button></div>" +
+      html;
+    pop.onkeydown = (e) => e.stopPropagation();
+    pop.oncancel = (e) => e.stopPropagation();
+    pop.onclick = (e) => {
+      e.stopPropagation();
+      if (e.target.closest("[data-exit]")) return pop.close();
+      click(e, pop);
+    };
+    pop.onclose = (e) => {
+      e.stopPropagation();
+      pop.remove();
+    };
+    d.append(pop);
+    pop.showModal();
+    return pop;
+  }
+  function shortcutPanel() {
+    const entries = [
+      ["prev", "上一题", "Previous"],
+      ["next", "下一题", "Next"],
+      ["left", "上一步", "Previous move"],
+      ["right", "下一步", "Next move"],
+      ["hint", "提示", "Hint"],
+      ["flip", "翻转", "Flip"],
+      ["reset", "重置", "Reset"],
+      ["full", "全屏", "Fullscreen"],
+    ];
+    const pop = panel(
+      t("课堂快捷键", "Class shortcuts"),
+      "<p>" +
+        t(
+          "按键名例如 F5、PageUp、Mouse4 或 Mouse5。空格保留，Esc 退出。下方可复制或粘贴设置。",
+          "Use key names such as F5, PageUp, Mouse4 or Mouse5. Space and Esc are reserved. Copy or paste settings below.",
+        ) +
+        "</p>" +
+        entries
+          .map(
+            ([a, z, en]) =>
+              "<label>" +
+              t(z, en) +
+              ' <input maxlength="12" data-binding="' +
+              a +
+              '" value="' +
+              esc(
+                cfg.keys?.[a] ||
+                  Object.keys(keymap).find((k) => keymap[k] === a),
+              ) +
+              '"></label>',
+          )
+          .join("") +
+        '<p><textarea style="width:100%" rows="3">' +
+        esc(JSON.stringify(cfg.keys || {})) +
+        "</textarea></p><button data-import>" +
+        t("粘贴应用", "Apply JSON") +
+        "</button><button data-save>" +
+        t("保存按键", "Save keys") +
+        "</button><button data-reset>" +
+        t("还原", "Reset") +
+        '</button><p role="alert"></p>',
+      (e, p) => {
+        const el = e.target;
+        if (!el.matches("button")) return;
+        try {
+          const obj = el.hasAttribute("data-import")
+            ? JSON.parse(p.querySelector("textarea").value)
+            : el.hasAttribute("data-save")
+              ? Object.fromEntries(
+                  [...p.querySelectorAll("input")].map((x) => [
+                    x.dataset.binding,
+                    x.value.trim().toLowerCase(),
+                  ]),
+                )
+              : {};
+          if (!obj || Array.isArray(obj) || typeof obj !== "object")
+            throw Error("Invalid keys");
+          bindings(obj);
+          cfg.keys = obj;
+          persist();
+          p.close();
+        } catch (err) {
+          p.querySelector("[role=alert]").textContent = err.message;
+        }
+      },
+    );
+  }
   const redraw = () => {
     chosen = undefined;
     render();
@@ -107,7 +255,8 @@ export function lecture(
   function remember() {
     if (layout === "compare") return;
     for (const b of boards)
-      if (b.at || b.ink.length || b.mode === "setup") saved.set(b.row, b);
+      if (b.at || b.ink.length || b.byMove || b.mode === "setup")
+        saved.set(b.row, b);
   }
   function go(index) {
     if (layout === "compare") back();
@@ -142,6 +291,13 @@ export function lecture(
     redraw();
   }
   function leave() {
+    if (armed && cfg.recovery && eligible()) {
+      try {
+        saveSession(true);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
     if (full) desk.fullscreen(false);
     d.close();
   }
@@ -149,7 +305,7 @@ export function lecture(
     if (
       !saved.size &&
       ![...boards, ...(returnTo?.boards || []), ...(solo?.boards || [])].some(
-        (b) => b.ink.length || b.at || b.mode === "setup",
+        (b) => b.ink.length || b.at || b.byMove || b.mode === "setup",
       )
     )
       return leave();
@@ -161,10 +317,15 @@ export function lecture(
       "<h2>" +
       t("退出课堂？", "Leave classroom?") +
       "</h2><p>" +
-      t(
-        "本课的临时走法和笔迹将清除。题库和已保存的讲解图不受影响。",
-        "Temporary moves and ink will be cleared. Saved diagrams and puzzles are unchanged.",
-      ) +
+      (armed && cfg.recovery && eligible() && layout !== "compare"
+        ? t(
+            "已开启自动续课，保留当前进度。",
+            "Auto-resume is on. Progress will be kept.",
+          )
+        : t(
+            "本课的临时走法和笔迹将清除。题库和已保存的讲解图不受影响。",
+            "Temporary moves and ink will be cleared. Saved diagrams and puzzles are unchanged.",
+          )) +
       '</p><div class="row7">' +
       btn("stay", t("继续上课", "Stay")) +
       btn("leave", t("确认退出", "Leave classroom"), "primary") +
@@ -254,10 +415,12 @@ export function lecture(
     });
   }
   function render() {
+    boards.forEach(syncInk);
+    schedule();
     const grid = layout === "grid",
       compare = layout === "compare";
     d.style.setProperty("--rail", fold ? "0px" : cfg.width + "px");
-    d.innerHTML = `<div class="header7">${btn("close", t("← 退出课堂", "← Exit class"), "exit7")}<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${link ? btn("attach",t("图入讲义","Attach diagram"))+btn("write",t("回写变化","Append line"))+btn("analysis",t("回分析","Analyze")):""}${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
+    d.innerHTML = `<div class="header7">${btn("close", t("← 退出课堂", "← Exit class"), "exit7")}<div class="top7"><strong>${t("战术课堂", "Classroom")}</strong>${link ? btn("attach", t("图入讲义", "Attach diagram")) + btn("write", t("回写变化", "Append line")) + btn("analysis", t("回分析", "Analyze")) : ""}${btn("prev", "‹")}<b>${i + 1}${grid ? "–" + (i + boards.length) : ""} / ${rows.length}</b>${btn("next", "›")}
  ${layout !== "single" || solo ? btn("back", solo ? t("返回多盘", "Back to grid") : returnTo?.layout === "grid" ? t("返回多盘", "Back to grid") : t("返回单盘", "Back to board")) : ""}
  ${!solo && !compare ? btn("compare", t("对照", "Compare")) : ""}
  ${
@@ -273,7 +436,7 @@ export function lecture(
        )
      : ""
  }
- ${compare ? btn("swap", t("交换", "Swap")) + btn("sync", t("同步步进", "Link steps"), sync ? "chosen" : "") + btn("diff", t("差异", "Differences"), diff ? "chosen" : "") : ""}
+ ${compare ? btn("dualEval", t("双盘复核", "Compare scores")) + btn("swap", t("交换", "Swap")) + btn("sync", t("同步步进", "Link steps"), sync ? "chosen" : "") + btn("diff", t("差异", "Differences"), diff ? "chosen" : "") : ""}
  ${grid ? btn("all", t("全揭", "Reveal all")) : ""}
  ${btn("safe", t("防泄题", "Conceal"))}<span></span>${btn("paper", t("课堂组卷", "Worksheet"), "primary")}${btn("fold", fold ? "◀" : "▶")}</div></div>
  <div class="workspace7"><div class="stage7" style="--cols:${grid ? Math.ceil(Math.sqrt(count)) : boards.length};--rows:${grid ? Math.ceil(count / Math.ceil(Math.sqrt(count))) : 1}"></div><div class="resize7"></div><div class="rail7" ${fold ? "hidden" : ""}></div></div>
@@ -370,6 +533,7 @@ export function lecture(
       s = here(b),
       q = b.q,
       rail = find(".rail7");
+    const flags = cfg.fields?.[b.mode] || {};
     const prompt =
       (isEnglish() ? q.en : q.zh) ||
       q.zh ||
@@ -386,13 +550,17 @@ export function lecture(
               ? t("教师判断", "Teacher review")
               : "";
     const setupMode = b.mode === "setup";
-    const choices = b.show
-      ? (s.node?.children || [])
-          .map((m, n) =>
-            btn("branch:" + n, (m.correct === false ? "× " : "") + esc(m.san)),
-          )
-          .join("")
-      : "";
+    const choices =
+      b.show && flags.variations !== false
+        ? (s.node?.children || [])
+            .map((m, n) =>
+              btn(
+                "branch:" + n,
+                (m.correct === false ? "× " : "") + esc(m.san),
+              ),
+            )
+            .join("")
+        : "";
     rail.innerHTML = `<div class="row7">${menu("mode", b.mode, modes())}${btn("flip", t("翻转", "Flip"))}${btn("reset", t("重置", "Reset"))}</div>
  ${
    b.count > 1
@@ -406,14 +574,14 @@ export function lecture(
        )
      : ""
  }
- <h2>${esc(prompt)}</h2>
+ <h2>${flags.prompt === false ? "" : esc(prompt)}</h2>
  <div class="state7">${esc(b.error || result || (b.at ? s.san : t("等待走棋", "Ready")))}</div>
  ${
    setupMode
      ? `<p>${t("临时摆棋 · 不判题，退出还原", "Temporary setup · no grading, resets on exit")}</p>${menu("piece", setup, [["-", t("移除", "Remove")], ...Array.from("KQRBNPkqrbnp", (x, j) => [x, Array.from("♔♕♖♗♘♙♚♛♜♝♞♟")[j]])])}`
      : `<div class="row7">${btn("home", "|‹") + btn("left", "‹") + btn("right", t("下一步", "Next move"), "primary") + btn("end", "›|")}</div>
  <div class="row7">${btn("hint", t("提示箭头", "Hint"), b.hint ? "chosen" : "") + btn("answer", b.show ? t("收起答案", "Hide") : t("揭晓答案", "Reveal")) + btn("resume", t("回主线", "Main line"))}</div>
- ${b.show ? `<div class="key7">${esc(mainLine(q.root) || t("教师讲解", "Teacher explanation"))}<div>${choices}</div>${esc(s.node?.note || q.notes)}</div>` : ""}`
+ ${b.show ? `<div class="key7">${esc(mainLine(q.root) || t("教师讲解", "Teacher explanation"))}<div>${choices}</div>${flags.notes === false ? "" : esc(s.node?.note || q.notes)}</div>` : ""}`
  }
  ${saved.has(b.row) && saved.get(b.row) !== b ? btn("restore", t("恢复上次推演", "Restore analysis")) : ""}
  <hr>${menu("overlay", overlay, [
@@ -436,14 +604,29 @@ export function lecture(
    rows.indexOf(b.row),
    rows.map((r, j) => [
      j,
-     (later.has(r) ? "★ " : "") + (j + 1) + " · #" + (link ? Math.abs(r.id) : r.id),
+     (later.has(r) ? "★ " : "") +
+       (j + 1) +
+       " · #" +
+       (link ? Math.abs(r.id) : r.id),
    ]),
  )}${btn("later", t("稍讲", "Later"), later.has(b.row) ? "chosen" : "") + btn("unseen", t("未讲", "Unseen"))}</div>
+ <div class="row7">${btn("overview", t("缩略图", "Overview")) + btn("shortcuts", t("课堂快捷键", "Shortcuts"))}</div>
+ ${eligible() ? '<div class="row7">' + btn("saveClass", t("保存本课", "Save session")) + (localStorage.getItem(sessionKey) ? btn("resumeClass", t("续课", "Resume")) : "") + btn("autoClass", t("自动续课", "Auto-save"), armed && cfg.recovery ? "chosen" : "") + "</div>" : ""}
  <details><summary>${t("课程序列与来源", "Lesson queue")}</summary>
  <div class="row7">${btn("page", t("本页", "Page")) + btn("one", t("仅此题", "Just this")) + (basket.length ? btn("basket", t("当前题篮", "Basket")) : "") + (query ? btn("filter", t("筛选前 200 题", "First 200 matches")) + btn("random", t("筛选随机 12 题", "Draw 12")) : "")}</div>
  <div class="row7">${btn("shuffle", t("打乱", "Shuffle")) + btn("rank", t("难度", "Level")) + btn("topic", t("主题", "Theme")) + btn("earlier", "↑") + btn("laterMove", "↓")}</div>
  <div class="row7"><input type="number" min="1" placeholder="ID" id="insert7">${btn("insert", t("插题", "Insert")) + btn("clearAll", t("全课清标", "Clear all marks"))}</div></details>
  <details><summary>${t("课堂设置", "Preferences")}</summary>
+ <div class="row7">${btn("sound200", t("走棋音效", "Move sounds"), cfg.sound ? "chosen" : "") + btn("layers200", t("逐步笔迹", "Ink per move"), b.byMove ? "chosen" : "")}</div>
+ <p>${t("本模式显示", "Show in this mode")}</p><div class="row7">${[
+   ["prompt", "题干", "Prompt"],
+   ["variations", "揭晓后显示分支", "Revealed lines"],
+   ["notes", "揭晓后显示注释", "Revealed notes"],
+ ]
+   .map(([v, z, en]) =>
+     btn("field200:" + v, t(z, en), flags[v] === false ? "" : "chosen"),
+   )
+   .join("")}</div>
  <label>${t("默认模式", "Default mode")}${menu("default", cfg.mode, modes().slice(0, 4))}</label>
  <label>${t("朝向", "Orientation")}${menu("orientation", cfg.orientation, [
    ["white", "白下", "White below"],
@@ -461,12 +644,32 @@ export function lecture(
  ${btn("teacher", t("教师信息", "Teacher details"), teacher ? "chosen" : "")}
  ${teacher ? `<p>${esc(topic(b.row))} · ${esc(info(b.row).source || info(b.row).sourceId)}<br>${esc(q.notes)}</p><div class="row7">${setupMode ? "" : btn("author", t("当前盘出题", "New puzzle here")) + (b.at ? btn("line", t("推演另存为题", "Use played line")) : "")}</div>` : ""}`;
   }
+  let audio;
+  d.addEventListener("close", () => audio?.close());
+  function clickSound(correct) {
+    if (!cfg.sound) return;
+    try {
+      audio ??= new AudioContext();
+      const osc = audio.createOscillator(),
+        gain = audio.createGain(),
+        now = audio.currentTime;
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(correct === false ? 180 : 620, now);
+      osc.frequency.exponentialRampToValueAtTime(85, now + 0.07);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(gain).connect(audio.destination);
+      osc.start();
+      osc.stop(now + 0.09);
+    } catch {}
+  }
   function move(from, to) {
     const b = board(),
       p = here(b).pos;
     if (!destinations(p, from).includes(to)) return;
     try {
       advance(b, moveText(p, from, to, promotion), true);
+      clickSound(here(b).ok);
       b.error = "";
     } catch (e) {
       b.error = e.message;
@@ -570,14 +773,182 @@ export function lecture(
     const [a, k] = cmd.split(":"),
       b = board(),
       n = rows.indexOf(b.row);
+
     const pair = layout === "compare" && sync ? boards : [b];
     switch (a) {
+      case "field200": {
+        cfg.fields ??= {};
+        const fields = (cfg.fields[b.mode] ??= {});
+        fields[k] = fields[k] === false;
+        persist();
+        break;
+      }
+      case "sound200":
+        cfg.sound = !cfg.sound;
+        persist();
+        clickSound();
+        break;
+      case "layers200": {
+        if (b.byMove) {
+          if (
+            !confirm(
+              t(
+                "仅保留当前步笔迹，关闭逐步笔迹？",
+                "Keep only this move’s ink and turn off layers?",
+              ),
+            )
+          )
+            return;
+          b.byMove = false;
+          b.layers = {};
+          b.layerKey = null;
+        } else {
+          const current = b.ink;
+          b.byMove = true;
+          syncInk(b);
+          b.ink = current;
+        }
+        break;
+      }
+      case "shortcuts":
+        return shortcutPanel();
+      case "overview": {
+        const html = rows
+          .map(
+            (r, j) =>
+              '<button style="width:124px;height:auto;padding:6px" data-go="' +
+              j +
+              '">' +
+              diagram(printable(r), {
+                coords: false,
+                orientation:
+                  cfg.orientation === "side" ? "solver" : cfg.orientation,
+              }).replace("<svg ", '<svg style="width:108px;display:block" ') +
+              (seen.has(r) ? "✓ " : "") +
+              (later.has(r) ? "★ " : "") +
+              (j + 1) +
+              "</button>",
+          )
+          .join("");
+        return panel(
+          t("已展示", "Shown") + " " + seen.size + " / " + rows.length,
+          '<div style="display:flex;flex-wrap:wrap;gap:6px">' + html + "</div>",
+          (e, p) => {
+            const el = e.target.closest("[data-go]");
+            if (el) {
+              p.close();
+              jump(+el.dataset.go);
+            }
+          },
+        );
+      }
+      case "saveClass":
+        if (
+          !armed &&
+          !confirm(t("替换上次保存的课堂？", "Replace previous session?"))
+        )
+          return;
+        saveSession();
+        armed = true;
+        side();
+        find(".state7").textContent = t(
+          "本课已保存到本机",
+          "Session saved locally",
+        );
+        return;
+      case "autoClass":
+        if (
+          !armed &&
+          !confirm(t("替换上次保存的课堂？", "Replace previous session?"))
+        )
+          return;
+        cfg.recovery = !armed || !cfg.recovery;
+        armed = true;
+        persist();
+        if (cfg.recovery) saveSession();
+        else clearTimeout(autosave);
+        side();
+        return;
+      case "resumeClass": {
+        const data = JSON.parse(localStorage.getItem(sessionKey));
+        if (
+          !data ||
+          !confirm(
+            t(
+              "恢复本机课堂，替换当前进度？",
+              "Replace current progress with saved session?",
+            ) +
+              " " +
+              new Date(data.time).toLocaleString(),
+          )
+        )
+          return;
+        clearTimeout(autosave);
+        const session = recoverClass(
+          data,
+          await loadRows(data.list.map((x) => x.id)),
+        );
+        if (!d.open) return;
+        armed = true;
+        rows = session.rows;
+        layout = "single";
+        solo = returnTo = null;
+        boards = [];
+        active = 0;
+        seen.clear();
+        later.clear();
+        saved.clear();
+        session.seen.forEach((r) => seen.add(r));
+        session.later.forEach((r) => later.add(r));
+        session.saved.forEach((x, r) => saved.set(r, x));
+        go(session.current);
+        if (saved.has(board().row))
+          boards[0] = duplicate(saved.get(board().row));
+        return redraw();
+      }
+      case "dualEval": {
+        if (engineBusy || layout !== "compare") return;
+        engineBusy = true;
+        const target = boards.slice(),
+          fens = target.map(fenOf),
+          scores = [];
+        find(".state7").textContent = t("依次复核 A、B…", "Analyzing A and B…");
+        try {
+          for (const position of fens) {
+            const [top] = await desk.puzzleAnalysis({
+              position,
+              depth: 12,
+              multi: 1,
+              ms: 1800,
+            });
+            if (
+              !d.open ||
+              layout !== "compare" ||
+              target.some((x, j) => x !== boards[j] || fenOf(x) !== fens[j])
+            )
+              return;
+            const v = top?.value * (position.split(" ")[1] === "w" ? 1 : -1);
+            scores.push(
+              top
+                ? (top.kind === "mate" ? "#" + v : (v / 100).toFixed(2)) +
+                    " d" +
+                    top.depth
+                : "—",
+            );
+          }
+          find(".state7").textContent =
+            t("白方视角", "White") + " · A " + scores[0] + " / B " + scores[1];
+        } finally {
+          engineBusy = false;
+        }
+        return;
+      }
       case "attach":
-        return link.attach(layout==="compare" ? boards : [b]);
+        return link.attach(layout === "compare" ? boards : [b]);
       case "write":
         return link.write(b);
       case "analysis":
-        if(await link.analyze(b)) leave();
+        if (await link.analyze(b)) leave();
         return;
       case "back":
         return back();
@@ -752,8 +1123,10 @@ export function lecture(
           ...boards,
           ...(solo?.boards || []),
           ...(returnTo?.boards || []),
-        ]))
+        ])) {
           edit(x, []);
+          x.layers = {};
+        }
         break;
       case "save":
         return saveDiagram(b);
@@ -842,29 +1215,10 @@ export function lecture(
     }
     if (e.target.matches("input,select,textarea") || e.altKey) return;
     const key = e.key.toLowerCase();
+    if (d.querySelector("dialog[open]")) return;
     const cmd = e.ctrlKey
       ? { z: "undo", y: "redo", arrowleft: "prev", arrowright: "next" }[key]
-      : {
-          pageup: "prev",
-          pagedown: "next",
-          arrowup: "up",
-          arrowdown: "down",
-          arrowleft: "left",
-          arrowright: "right",
-          home: "home",
-          end: "end",
-          r: "reset",
-          f: "flip",
-          f11: "full",
-          m: "tool:move",
-          a: "tool:arrow",
-          c: "tool:circle",
-          p: "tool:pen",
-          e: "tool:erase",
-          l: "tool:laser",
-          w: "white",
-          h: "hint",
-        }[key];
+      : bindings(cfg.keys || {})[key];
     if (typeof cmd === "string" || key === " ") e.preventDefault();
     if (
       typeof cmd === "string" &&
@@ -872,6 +1226,16 @@ export function lecture(
     )
       invoke(cmd);
   };
+  d.addEventListener("mousedown", (e) => {
+    if (![3, 4].includes(e.button) || d.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    const command = bindings(cfg.keys || {})["mouse" + (e.button + 1)];
+    if (
+      command &&
+      !(cfg.lock && ["right", "end", "hint", "up", "down"].includes(command))
+    )
+      invoke(command);
+  });
   go(i);
 }
 

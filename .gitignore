@@ -11,6 +11,7 @@
 !/prepare.ps1
 !/pack-extras.ps1
 !/engine.cjs
+!/analysis-queue.cjs
 !/care.cjs
 !/portable.cjs
 !/upgrade.cjs

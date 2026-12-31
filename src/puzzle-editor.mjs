@@ -10,6 +10,7 @@ import {
   follow,
   insertLine,
   fromPGN,
+  mainLine,
   makeRecord,
 } from "./puzzle-core.mjs";
 import { diagram } from "./tactics.mjs";
@@ -156,6 +157,9 @@ export function openEditor(row, getGame, saved, draftId = "new") {
   };
   if (!from && row?.answer)
     insertLine(doc.fen, doc.questions[0].root, [], row.answer);
+  if (Number.isSafeInteger(row?.id) && row.id > 0 && row.category !== "mine")
+    doc.origin200 = { id: row.id, fen: row.fen, category: row.category };
+  let compared;
   const draftKey = "editor081-" + (from?.id || draftId);
   const d = document.createElement("dialog");
   d.className = "studio";
@@ -292,10 +296,33 @@ export function openEditor(row, getGame, saved, draftId = "new") {
         "</div>" +
         field("node", "note", t("本步讲解 / 错因", "Move note / error")) +
         field("node", "hint", t("本步提示", "Hint")) +
-        (activeNode.correct===false?
-          field("node","mark",t("错后标记格（如 e4 f5）","Highlight after error (e4 f5)"))+
-          '<label>'+t("重试方式","Retry")+'<select data-target="node" data-key="retry">'+
-          [["here","当前步","This move"],["start","从头开始","Restart"],["hint","带提示重试","Retry with hint"]].map(([v,z,en])=>'<option value="'+v+'" '+(activeNode.retry===v?"selected":"")+'>'+t(z,en)+'</option>').join("")+'</select></label>':"")+
+        (activeNode.correct === false
+          ? field(
+              "node",
+              "mark",
+              t("错后标记格（如 e4 f5）", "Highlight after error (e4 f5)"),
+            ) +
+            "<label>" +
+            t("重试方式", "Retry") +
+            '<select data-target="node" data-key="retry">' +
+            [
+              ["here", "当前步", "This move"],
+              ["start", "从头开始", "Restart"],
+              ["hint", "带提示重试", "Retry with hint"],
+            ]
+              .map(
+                ([v, z, en]) =>
+                  '<option value="' +
+                  v +
+                  '" ' +
+                  (activeNode.retry === v ? "selected" : "") +
+                  ">" +
+                  t(z, en) +
+                  "</option>",
+              )
+              .join("") +
+            "</select></label>"
+          : "") +
         "<label>" +
         t("教学评价", "Move rating") +
         '<select data-target="node" data-key="grade">' +
@@ -352,7 +379,15 @@ export function openEditor(row, getGame, saved, draftId = "new") {
             '" ' +
             (ask()[k] === v ? "selected" : "") +
             ">" +
-            t(labels[j], ({attack:"Attack target",loose:"Attack undefended piece",guard:"Protect target",net:"Net material gain"})[v]||v) +
+            t(
+              labels[j],
+              {
+                attack: "Attack target",
+                loose: "Attack undefended piece",
+                guard: "Protect target",
+                net: "Net material gain",
+              }[v] || v,
+            ) +
             "</option>",
         )
         .join("") +
@@ -454,8 +489,30 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       ) +
       ruleSelect(
         "goal",
-        ["mate", "check", "capture", "reach", "material", "legal", "attack","loose","guard","net"],
-        ["限步将死", "将军", "吃子", "到达指定格", "本步得到子力", "合法走法","走子攻击目标格敌子","走子攻击目标格无根子","走子保护目标格己子","相对起始局面净得子力"],
+        [
+          "mate",
+          "check",
+          "capture",
+          "reach",
+          "material",
+          "legal",
+          "attack",
+          "loose",
+          "guard",
+          "net",
+        ],
+        [
+          "限步将死",
+          "将军",
+          "吃子",
+          "到达指定格",
+          "本步得到子力",
+          "合法走法",
+          "走子攻击目标格敌子",
+          "走子攻击目标格无根子",
+          "走子保护目标格己子",
+          "相对起始局面净得子力",
+        ],
       ) +
       detail(
         "limit",
@@ -493,6 +550,10 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       (doc.id
         ? button("duplicate", t("另存副本", "Save copy")) +
           button("history", t("版本历史", "History"))
+        : "") +
+      (doc.origin200
+        ? button("compare200", t("与原题比较", "Compare with source")) +
+          '<div id="source200"></div>'
         : "") +
       '<div id="versions"></div></details></section></div>';
     paint();
@@ -600,6 +661,100 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       if (!action) return;
       const [cmd, arg] = action.split(":");
       switch (cmd) {
+        case "compare200": {
+          const origin = doc.origin200;
+          const r = (
+            await desk.tactics({
+              category: "basket",
+              ids: [origin.id],
+              page: 0,
+            })
+          ).rows.find((x) => x.id === origin.id);
+          if (
+            !r ||
+            r.category !== origin.category ||
+            r.fen !== origin.fen ||
+            r.fen !== doc.fen ||
+            origin !== doc.origin200
+          )
+            throw Error(
+              t(
+                "原题不存在或局面已改变",
+                "Source unavailable or position changed",
+              ),
+            );
+          const meta = JSON.parse(r.meta || "{}");
+          compared = r.body
+            ? JSON.parse(r.body)
+            : {
+                title: r.title || "",
+                tags: meta.tags || r.tags || "",
+                source: meta.url || "",
+                questions: [question()],
+              };
+          if (!r.body && r.answer)
+            insertLine(r.fen, compared.questions[0].root, [], r.answer);
+          find("#source200").innerHTML =
+            t("我的版本 → 原题", "My copy → source") +
+            [
+              ["title", t("标题", "Title")],
+              ["tags", t("标签", "Tags")],
+              ["source", t("来源", "Source")],
+              [
+                "questions",
+                t(
+                  "追加原题各问（保留我的答案）",
+                  "Append original questions and keep mine",
+                ),
+              ],
+            ]
+              .map(([k, label]) => {
+                const show = (x) =>
+                  esc(
+                    k === "questions"
+                      ? x.questions.map((q) => mainLine(q.root)).join(" / ")
+                      : x[k],
+                  ) || "—";
+                return (
+                  '<label><input type="checkbox" data-adopt="' +
+                  k +
+                  '">' +
+                  label +
+                  " · " +
+                  show(doc) +
+                  " → " +
+                  show(compared) +
+                  "</label>"
+                );
+              })
+              .join("") +
+            button(
+              "adopt200",
+              t("将勾选项应用到草稿", "Apply selection to draft"),
+            );
+          return;
+        }
+        case "adopt200":
+          if (
+            doc.fen !== doc.origin200.fen ||
+            find("#startFen").value.trim() !== doc.fen ||
+            find("#line081").value.trim()
+          )
+            throw Error(
+              t(
+                "请先处理局面和待输入着法",
+                "Finish the pending position and moves first",
+              ),
+            );
+          for (const el of d.querySelectorAll("[data-adopt]:checked")) {
+            const k = el.dataset.adopt;
+            if (k === "questions") {
+              i = doc.questions.length;
+              doc.questions.push(...structuredClone(compared.questions));
+              delete doc.lineAudit;
+            } else doc[k] = compared[k] ?? "";
+          }
+          break;
         case "exit":
           d.close();
           return;
