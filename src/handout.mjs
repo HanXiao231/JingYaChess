@@ -85,8 +85,8 @@ export function lesson(row, index, opts = {}, custom = {}) {
   const black = start.turn === "black";
   const title = [
     custom.no ?? String(index + 1).padStart(2, "0"),
-    black ? t("黑方先走", "Black to move") : t("白方先走", "White to move"),
-    caption(row, english),
+    black ? t(opts.showLabels===false?"黑先":"黑方先走", "Black to move") : t(opts.showLabels===false?"白先":"白方先走", "White to move"),
+    opts.showLabels===false?"":caption(row, english,opts.labelMode),
   ]
     .filter(Boolean)
     .join(" · ");

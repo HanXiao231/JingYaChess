@@ -72,6 +72,7 @@ export function openHandout(rows, o, items) {
   try {
     Object.assign(prefs, JSON.parse(localStorage.getItem(key) || "{}"));
   } catch {}
+  prefs.showLabels=o.labelMode!=="off";
   const select = (name, title, values) =>
     "<label>" +
     title +
@@ -166,6 +167,7 @@ export function openHandout(rows, o, items) {
       ["black", t("黑方", "Black")],
       ["solver", t("答题方", "Solver")],
     ]) +
+    check("showLabels", t("显示战术标签","Show tactic labels")) +
     check("coverage", t("显示落点攻防子", "Show destination control")) +
     check("arrows", t("标注走子箭头", "Move arrows")) +
     check("notes", t("公开解析与教学评价", "Explanations and evaluations")) +
@@ -205,6 +207,8 @@ export function openHandout(rows, o, items) {
       intro: get("intro").value,
       summary: get("summary").value,
       english: en,
+      showLabels:get("showLabels").checked,
+      labelMode:o.labelMode==="motif"||o.labelMode==="off"&&o.preferredLabelMode==="motif"?"motif":"auto",
       style: o.style,
       light: o.light,
       dark: o.dark,
@@ -317,6 +321,7 @@ export function openHandout(rows, o, items) {
         get(name).value = draft.opts[name];
       for (const name of ["arrows", "notes", "coverage", "separate"])
         get(name).checked = draft.opts[name];
+      if(typeof draft.opts.showLabels==="boolean")get("showLabels").checked=draft.opts.showLabels;
       leads.splice(0, leads.length, ...draft.leads);
       current = draft.current;
       go(0);

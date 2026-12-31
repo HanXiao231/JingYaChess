@@ -94,6 +94,9 @@ const fields = {
   star: ["收藏", "Favorite"],
   source: ["来源", "Source"],
   answer: ["答案", "Solution"],
+  plies: ["答案半步数","Solution plies"],
+  usage: ["使用次数","Times used"],
+  basket: ["当前题篮状态","Basket membership"],
 };
 const defaults = {
   mode: "grid",
@@ -116,10 +119,12 @@ export function mountTactics(pause, resume, gameFen, linked) {
         return {};
       }
     };
+  let pickMode=false
   const picked=new Set()
   const removal=new Set()
   let removalSet
   function clearSelection(){
+    pickMode=false
     picked.clear()
     removal.clear()
   }
@@ -132,6 +137,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
       const available=new Set(removalSet.ids)
       for(const id of removal)if(!available.has(id))removal.delete(id)
     }
+    $("pickMode190").checked=pickMode
     const inBasket=q.category==="basket"
     add.hidden=inBasket
     remove.hidden=!inBasket
@@ -151,6 +157,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
   }
   root.addEventListener("change",e=>{
     const c=e.target
+    if(c.id==="pickMode190"){pickMode=c.checked;clearTimeout(clickTimer);return}
     if(c.id!=="pickPage"&&!c.dataset.pick)return
     clearTimeout(clickTimer)
     const selected=q.category==="basket"?removal:picked
@@ -376,6 +383,9 @@ export function mountTactics(pause, resume, gameFen, linked) {
           : " JingYaChess"
         : "") +
       (show("answer") ? " " + esc(r.answer) : "") +
+      (show("plies") && r.answer ? " · "+r.answer.trim().split(/\s+/).length+t(" 半步"," plies") : "") +
+      (show("usage") ? " · "+t("用过 ","Used ")+(r.used||0) : "") +
+      (show("basket")&&basket(ws).ids.includes(r.id) ? " · "+t("已入篮","In basket"):"") +
       "</div></button></div>"
     );
   }
@@ -505,7 +515,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
               cfg.cols +
               '"></label>'
             : "") +
-          '</div><div class="pickBar"><label><input id="pickPage" type="checkbox">'+t("全选本页","Select page")+'</label>'+button("addPicked",t("加入题篮","Add to basket"))+button("removePicked",t("移出题篮","Remove from basket"))+button("clearPicked",t("清空勾选","Clear selection"))+'</div><div id="puzzles">' +
+          '</div><div class="pickBar"><label><input type="checkbox" id="pickMode190" '+(pickMode?"checked":"")+'>'+t("单击勾选","Click to select")+'</label><label><input id="pickPage" type="checkbox">'+t("全选本页","Select page")+'</label>'+button("addPicked",t("加入题篮","Add to basket"))+button("removePicked",t("移出题篮","Remove from basket"))+button("clearPicked",t("清空勾选","Clear selection"))+'</div><div id="puzzles">' +
           (data.total
             ? data.rows.map(card).join("")
             : '<div class="fault">' +
@@ -746,6 +756,14 @@ export function mountTactics(pause, resume, gameFen, linked) {
       drawDetail();
       clearTimeout(clickTimer);
       const enter = () => solve(current(), () => fetchRows(), editAnswer);
+      if(pickMode){
+        const check=b.closest(".pickCard").querySelector("[data-pick]");
+        if(e.detail===2){
+          check.click();
+          enter();
+        }else check.click();
+        return;
+      }
       if (cfg.reverse && e.detail === 1) clickTimer = setTimeout(enter, 320);
       if ((!cfg.reverse && e.detail === 2) || e.detail === 0) enter();
       return;

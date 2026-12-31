@@ -7,7 +7,7 @@ console.log(dir);
 const app = await electron.launch({
   executablePath:
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-1.8.0/静雅棋境.exe"),
+    path.resolve("release/静雅棋境-1.9.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {
@@ -51,7 +51,7 @@ try {
       );
     }
   await act("sheet");
-  assert.equal(await p.textContent('[data-sheet="mate2"]'),"2版4题");
+  assert.equal(await p.textContent('[data-sheet="mate2"]'), "2版4题");
   await btn("mate2");
   assert.equal(await p.locator(".slot").count(), 8);
   await p.screenshot({ path: ".build/sheet090.png", scale: "css" });
@@ -60,6 +60,12 @@ try {
     assert.equal(await p.locator(".slot").count(), 2);
     await btn("prev");
   }
+  await p.locator("[data-caption]").first().fill("消除防御");
+  await p.locator("[data-caption]").first().blur();
+  await p.uncheck("#showLabels190");
+  await btn("mate2");
+  assert.equal(await p.isChecked("#showLabels190"), false);
+  assert.match(await p.locator(".cap").first().innerText(), /(黑先|白先)$/);
   for (const teacher of [false, true]) {
     if (teacher) await btn("teacher");
     for (const format of ["html", "pdf", "docx", "svg", "png", "jpg"]) {
@@ -77,6 +83,8 @@ try {
       );
       console.log(await p.textContent("#sheet090 .note"));
       assert.ok(fs.existsSync(file));
+      if (format === "html" || format === "svg")
+        assert.ok(!fs.readFileSync(file, "utf8").includes("消除防御"));
       if (format === "html" || format === "svg")
         assert.equal(
           fs

@@ -43,7 +43,7 @@ for (const restart of [false, true]) {
     await p.fill("#white", "10");
     await p.fill("#group", "ClassPrivate");
     await p.fill("#days", "30");
-    await p.click("#tools083 details summary");
+    await p.click("#tools083 details:has(#n_mateIn1) summary");
     for (const [k, v] of Object.entries({
       mateIn1: 4,
       mateIn2: 6,
@@ -83,7 +83,7 @@ for (const restart of [false, true]) {
     await p.setInputFiles("#import110", file);
     await p.waitForSelector('[data-do="load:1"]');
     await act("sets");
-    await p.click("#tools083 details summary");
+    await p.click("#tools083 details:has(#path110) summary");
     await p.fill("#path110", "A/B/C");
     await act("fileCopy");
     await p.waitForFunction(

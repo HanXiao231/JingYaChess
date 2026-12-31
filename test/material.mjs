@@ -7,7 +7,7 @@ const dir = fs.mkdtempSync(path.resolve(".build/scan091-"));
 const app = await electron.launch({
   executablePath:
     process.env.CHESS_EXE ||
-    path.resolve("release/静雅棋境-1.8.0/静雅棋境.exe"),
+    path.resolve("release/静雅棋境-1.9.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {
@@ -99,6 +99,16 @@ try {
   await p.locator("[data-caption]").first().fill("双击");
   await p.locator("[data-caption]").first().blur();
   assert.match(await p.textContent(".canvas"), /白先双击/);
+  await p.selectOption("[data-key=labelMode]", "motif");
+  await p.locator("[data-caption]").nth(1).fill("消除防御");
+  await p.locator("[data-caption]").nth(1).blur();
+  assert.match(await p.locator(".cap").nth(1).innerText(), /黑先消除防御/);
+  await p.uncheck("#showLabels190");
+  assert.match(await p.locator(".cap").nth(1).innerText(), /黑先$/);
+  assert.match(await p.locator(".cap").first().innerText(), /白先$/);
+  await p.check("#showLabels190");
+  assert.equal(await p.inputValue("[data-key=labelMode]"), "motif");
+  assert.match(await p.locator(".cap").nth(1).innerText(), /黑先消除防御/);
   await p.selectOption("[data-key=labelMode]", "off");
   assert.doesNotMatch(await p.textContent(".canvas"), /双击|二步杀/);
   assert.deepEqual(errors, []);

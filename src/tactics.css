@@ -1013,3 +1013,18 @@ dialog.studio {
 #tactics:is(.large,.list) .pickCard .puzzle{padding-right:36px}
 #review091 .active180{outline:3px solid #14b8a6;outline-offset:-4px;box-shadow:inset 0 0 0 2px #ea842d}
 #confidence180{line-height:1.4;overflow-wrap:anywhere;color:var(--text)}
+.studio .advanced190{padding:9px 12px;margin:8px 0;border:1px solid var(--line);border-radius:8px}
+.studio .advanced190 summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.studio .advanced190[open] summary{margin-bottom:9px}
+.studio .advanced190 small{display:block;margin:5px 0;line-height:1.5}
+#entry190 select,#entry190 input[type=text],#entry190 #name190{flex:1;min-width:90px}
+#entry190 input[type=checkbox]{width:auto;flex:none}
+#author .heading{height:auto;min-height:60px;flex-wrap:wrap}
+#author[open]{display:flex;flex-direction:column}
+#author .columns081{flex:1}
+.studio .advanced190 small,.studio #lineCheck190{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.studio .advanced190 summary{color:var(--mint);white-space:normal}
+#entry190 .bar081 label{display:inline-flex;gap:5px;align-items:center;margin:3px 7px 3px 0}
+#entry190 input[type=checkbox]{margin:0;accent-color:var(--mint)}
+#entry190 .bar081 select{max-width:70%}
+#curate .advanced190 .pair081{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}

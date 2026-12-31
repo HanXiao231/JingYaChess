@@ -1,4 +1,5 @@
-import {scanPosition} from "./scan.mjs";
+import prep from "./prep.cjs";
+import { scanPosition } from "./scan.mjs";
 import { INITIAL_FEN, readFen, makeFen } from "./game.mjs";
 import { parsePiece } from "chessops/fen";
 import { makeSquare } from "chessops/util";
@@ -47,13 +48,101 @@ export function playBoard(f, flipped, selected) {
   );
 }
 export function openEditor(row, getGame, saved, draftId = "new") {
+  const continuous = !row && draftId === "new";
+  const readLocal = (key, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  let positions = readLocal("jyPositions190", []);
+  if (!Array.isArray(positions)) positions = [];
+  let prefs = readLocal("jyEntry190", {
+    mode: "game",
+    carry: ["number", "folder", "tags", "author", "source", "page"],
+  });
+  if (!Array.isArray(prefs?.carry)) prefs = { mode: "game", carry: ["number"] };
+  const empty = "8/8/8/8/8/8/8/8 w - - 0 1";
+  function startFen() {
+    if (prefs.mode === "initial") return INITIAL_FEN;
+    if (prefs.mode === "empty") return empty;
+    if (prefs.mode === "saved")
+      return positions.find((x) => x.name === prefs.name)?.fen || getGame();
+    return getGame();
+  }
+  function remember(mode, name) {
+    if (!continuous) return;
+    prefs = { ...prefs, mode, name };
+    localStorage.jyEntry190 = JSON.stringify(prefs);
+  }
+  function entryControls() {
+    const list = positions
+      .map(
+        (entry, n) =>
+          '<option value="' +
+          n +
+          '" ' +
+          (entry.name === prefs.name ? "selected" : "") +
+          ">" +
+          esc(entry.name) +
+          "</option>",
+      )
+      .join("");
+    const labels = {
+      number: t("编号递增", "Increment reference"),
+      folder: t("目录", "Folder"),
+      tags: t("标签", "Tags"),
+      author: t("作者", "Author"),
+      source: t("来源", "Source"),
+      page: t("章节页码", "Chapter/page"),
+      title: t("标题", "Title"),
+    };
+    return (
+      '<details class="advanced190" id="entry190"><summary>' +
+      t("常用局面", "Saved positions") +
+      (continuous ? t("与连续录题", " and continuous entry") : "") +
+      '</summary><div class="bar081"><select id="saved190">' +
+      list +
+      "</select>" +
+      button("usePosition", t("使用", "Use")) +
+      button("dropPosition", t("删除", "Delete")) +
+      '</div><div class="bar081"><input id="name190" maxlength="60" placeholder="' +
+      t("新局面名称", "Position name") +
+      '">' +
+      button("keepPosition", t("保存当前起点", "Save starting position")) +
+      "</div>" +
+      (continuous
+        ? "<small>" +
+          t(
+            "下一题沿用下列字段。编号末尾数字自动加一，保留前导零。起点沿用上次选择的当前棋谱、初始、清空或常用局面。",
+            "Carry these fields forward. Trailing digits increment with leading zeros preserved. The last game, start, empty or saved position mode is remembered.",
+          ) +
+          '</small><div class="bar081">' +
+          prep.inheritable
+            .map(
+              (k) =>
+                '<label><input type="checkbox" data-carry="' +
+                k +
+                '" ' +
+                (prefs.carry.includes(k) ? "checked" : "") +
+                ">" +
+                labels[k] +
+                "</label>",
+            )
+            .join("") +
+          "</div>"
+        : "") +
+      "</details>"
+    );
+  }
   const from = row?.body ? JSON.parse(row.body) : null;
   if (from && row.category !== "mine") {
     delete from.id;
     delete from.rev;
   }
   let doc = from || {
-    fen: row?.fen || getGame(),
+    fen: row?.fen || (continuous ? startFen() : getGame()),
     title: "",
     ...(row?.category === "lichess"
       ? {
@@ -118,7 +207,30 @@ export function openEditor(row, getGame, saved, draftId = "new") {
   const values = (k) => (k === "doc" ? doc : k === "q" ? ask() : activeNode);
   const meta = (...a) => field("doc", ...a),
     detail = (...a) => field("q", ...a);
+  let lineTimer;
+  function previewLine() {
+    clearTimeout(lineTimer);
+    const output = find("#lineCheck190"),
+      field = find("#line081");
+    output.textContent = "";
+    if (!field.value.trim()) return;
+    lineTimer = setTimeout(() => {
+      if (!d.open || !field.isConnected || !field.value.trim()) return;
+      try {
+        insertLine(doc.fen, structuredClone(ask().root), path, field.value);
+        output.textContent = t(
+          "走法合法，按回车追加",
+          "Legal line. Press Enter to add.",
+        );
+        output.className = "ok091";
+      } catch (e) {
+        output.textContent = e.message;
+        output.className = "bad091";
+      }
+    }, 240);
+  }
   function paint() {
+    previewLine();
     let f = doc.fen,
       valid = true;
     try {
@@ -142,6 +254,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
         ? t("白方走", "White to move")
         : t("黑方走", "Black to move");
     find("#savePuzzle").disabled = !valid;
+    if (continuous) find("[data-do=saveNext]").disabled = !valid;
     const branch = (node, route) =>
       node.children
         .map((m, j) => {
@@ -250,6 +363,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '</strong><span class="grow"></span>' +
       (draft ? button("recover", t("恢复草稿", "Recover draft")) : "") +
       button("draft", t("存草稿", "Save draft")) +
+      (continuous ? button("saveNext", t("保存并下一题", "Save & next")) : "") +
       '<button id="savePuzzle" data-do="save" class="primary">' +
       t("保存入库", "Save puzzle") +
       "</button>" +
@@ -279,7 +393,8 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '<textarea id="startFen" rows="2">' +
       esc(doc.fen) +
       '</textarea><div class="bar081">' +
-      button("scanPosition",t("截图录题","Scan board")) + button("applyFen", t("应用 FEN", "Apply FEN")) +
+      button("scanPosition", t("截图录题", "Scan board")) +
+      button("applyFen", t("应用 FEN", "Apply FEN")) +
       button("paste", t("粘贴 FEN", "Paste FEN")) +
       button("copy", t("复制", "Copy")) +
       "</div><small>" +
@@ -289,6 +404,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       ) +
       "</small></section>" +
       "<section>" +
+      entryControls() +
       meta("title", t("标题", "Title")) +
       '<div class="bar081">' +
       doc.questions
@@ -316,7 +432,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '</div><div id="tree081"></div><div id="node081"></div>' +
       '<div class="bar081"><input id="line081" placeholder="SAN / UCI · e4 e5 Nf3">' +
       button("line", t("追加", "Add")) +
-      "</div>" +
+      '</div><small id="lineCheck190" aria-live="polite"></small>' +
       "<small>" +
       t(
         "点击棋子和目标格录入。回到任一节点改走可添加变例。",
@@ -377,10 +493,16 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       '<div id="versions"></div></details></section></div>';
     paint();
   }
-  d.onpaste=d.ondrop=e=>{
- const file=[...(e.clipboardData||e.dataTransfer).files].find(f=>f.type.startsWith("image/"))
- if(file){e.preventDefault();e.stopPropagation();scanPosition(f=>reset(f),file)}
- }
+  d.onpaste = d.ondrop = (e) => {
+    const file = [...(e.clipboardData || e.dataTransfer).files].find((f) =>
+      f.type.startsWith("image/"),
+    );
+    if (file) {
+      e.preventDefault();
+      e.stopPropagation();
+      scanPosition((f) => reset(f), file);
+    }
+  };
   function reset(f, root) {
     const setup = readFen(f.trim());
     const normalized = makeFen(setup);
@@ -404,6 +526,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
     find("#startFen").value = doc.fen;
     cache();
     paint();
+    return true;
   }
   function add(line) {
     path = insertLine(doc.fen, ask().root, path, line);
@@ -412,6 +535,15 @@ export function openEditor(row, getGame, saved, draftId = "new") {
     paint();
   }
   d.oninput = (e) => {
+    if (e.target.id === "line081") return previewLine();
+    if (e.target.dataset.carry) {
+      prefs.carry = Array.from(
+        d.querySelectorAll("[data-carry]:checked"),
+        (el) => el.dataset.carry,
+      );
+      localStorage.jyEntry190 = JSON.stringify(prefs);
+      return;
+    }
     const { key, target } = e.target.dataset;
     if (!key) return;
     values(target)[key] =
@@ -424,7 +556,10 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       find("[data-do=line]").click();
     }
   };
-  d.onclose = () => d.remove();
+  d.onclose = () => {
+    clearTimeout(lineTimer);
+    d.remove();
+  };
   d.onclick = async (e) => {
     if (locked) return;
     const sq = e.target.closest("[data-index]");
@@ -464,6 +599,51 @@ export function openEditor(row, getGame, saved, draftId = "new") {
         case "exit":
           d.close();
           return;
+        case "keepPosition": {
+          const name = find("#name190").value.trim();
+          if (!name) throw Error(t("请输入局面名称", "Name the position"));
+          if (find("#startFen").value.trim() !== doc.fen)
+            throw Error(t("请先应用 FEN", "Apply FEN first"));
+          if (
+            positions.some((x) => x.name === name) &&
+            !confirm(t("替换同名局面？", "Replace this position?"))
+          )
+            return;
+          const next = [
+            ...positions.filter((x) => x.name !== name),
+            { name, fen: doc.fen },
+          ];
+          localStorage.jyPositions190 = JSON.stringify(next);
+          positions = next;
+          find("#entry190").outerHTML = entryControls();
+          find("#entry190").open = true;
+          find("#saved190").value = String(positions.length - 1);
+          return;
+        }
+        case "usePosition":
+        case "dropPosition": {
+          const entry = positions[+find("#saved190").value];
+          if (!entry)
+            return notice(t("请先保存常用局面", "Save a position first"));
+          if (cmd === "usePosition") {
+            if (reset(entry.fen)) remember("saved", entry.name);
+          } else if (
+            confirm(
+              t(
+                "删除常用局面？不影响已存习题。",
+                "Delete saved position? Existing puzzles stay.",
+              ),
+            )
+          ) {
+            const next = positions.filter((x) => x !== entry);
+            localStorage.jyPositions190 = JSON.stringify(next);
+            positions = next;
+            find("#entry190").outerHTML = entryControls();
+            find("#entry190").open = true;
+          }
+          return;
+        }
+        case "saveNext":
         case "save":
         case "duplicate": {
           if (find("#startFen").value.trim() !== doc.fen)
@@ -477,14 +657,49 @@ export function openEditor(row, getGame, saved, draftId = "new") {
             delete item.id;
             delete item.rev;
           }
-          locked = true;
+          if (cmd === "saveNext" && !item.answer)
+            throw Error(t("请录入首问答案", "Enter the first solution"));
+          const next =
+            cmd === "saveNext"
+              ? {
+                  fen: startFen(),
+                  title: "",
+                  ...prep.inherit(item, prefs.carry),
+                  questions: [question()],
+                  created: new Date().toISOString(),
+                }
+              : null;
+          locked = d.inert = true;
           try {
             const id = await desk.tactics({ op: "save", item });
             localStorage.removeItem(draftKey);
-            d.close();
+            if (next) {
+              const expanded = find("#entry190").open;
+              const metadata = find('[data-key="number"]').closest(
+                "details",
+              ).open;
+              doc = next;
+              i = 0;
+              path = [];
+              tool = "";
+              selected = undefined;
+              flip = false;
+              history = [];
+              render();
+              find("#entry190").open = expanded;
+              find('[data-key="number"]').closest("details").open = metadata;
+              cache();
+              notice(
+                t("已入库 #", "Saved #") +
+                  id +
+                  t(" · 下一题 ", " · Next ") +
+                  (doc.number || ""),
+                false,
+              );
+            } else d.close();
             saved(id);
           } finally {
-            locked = false;
+            locked = d.inert = false;
           }
           return;
         }
@@ -499,15 +714,16 @@ export function openEditor(row, getGame, saved, draftId = "new") {
           i = 0;
           break;
         case "empty":
-          reset("8/8/8/8/8/8/8/8 w - - 0 1");
+          if (reset("8/8/8/8/8/8/8/8 w - - 0 1")) remember("empty");
           return;
         case "initial":
-          reset(INITIAL_FEN);
+          if (reset(INITIAL_FEN)) remember("initial");
           return;
         case "game":
-          reset(getGame());
+          if (reset(getGame())) remember("game");
           return;
-        case "scanPosition": return scanPosition(f=>reset(f));
+        case "scanPosition":
+          return scanPosition((f) => reset(f));
         case "applyFen":
           reset(find("#startFen").value);
           return;

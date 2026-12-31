@@ -614,6 +614,13 @@ export function forge(current, gameFen, basket, saved) {
             (n, total) => msg(t("逐着复核 ", "Reviewing ") + n + "/" + total),
           );
           if (cancel) return msg(t("已停止", "Stopped"));
+          const reviewed=makeRecord(x);
+          if(report.length && report.length===reviewed.answer.split(" ").length){
+            x.lineAudit={fen:reviewed.fen,answer:reviewed.answer,
+              state:report.some(r=>r.ok===false)?"differs":report.every(r=>r.ok===true)?"pass":"pending",
+              at:new Date().toISOString(),depth:cfg.depth,tolerance:cfg.tolerance};
+            store();
+          }
           el("engine9").textContent = report
             .map(
               (r, i) =>

@@ -23,6 +23,7 @@ if (process.argv.includes("--dist")) {
 fs.mkdirSync(out + "/src", { recursive: true });
 fs.copyFileSync("src/share.cjs", out + "/src/share.cjs");
 fs.copyFileSync("src/topics.cjs", out + "/src/topics.cjs");
+fs.copyFileSync("src/prep.cjs", out + "/src/prep.cjs");
 fs.copyFileSync("src/plan.cjs", out + "/src/plan.cjs");
 catalog.buildCatalog(out + "/starter.sqlite", [
   ...JSON.parse(fs.readFileSync("src/starter.json", "utf8")),

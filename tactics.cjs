@@ -2,6 +2,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
+const prep = require("./src/prep.cjs");
 const { matches } = require("./src/topics.cjs");
 const { pathToFileURL } = require("node:url");
 function buildCatalog(file, rows) {
@@ -34,6 +35,22 @@ function openCatalog(dir, file, readOnly = false, core) {
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(file)) throw Error("Missing catalog");
   const db = new DatabaseSync(path.join(dir, "personal.sqlite"), { readOnly });
+  // Keep the filter on the statement so a later query cannot change a lazy export.
+  let lastSquares, placements, lastDetails, detailFilter;
+  db.function("board_matches", (fen, value) => {
+    if (lastSquares !== value) {
+      placements = prep.squares(value);
+      lastSquares = value;
+    }
+    return Number(prep.matchBoard(fen, placements));
+  });
+  db.function("detail_matches", (raw, fen, answer, value) => {
+    if (lastDetails !== value) {
+      detailFilter = JSON.parse(value);
+      lastDetails = value;
+    }
+    return Number(prep.matchDetails(raw, fen, answer, detailFilter));
+  });
   try {
     db.function(
       "child_filter",
@@ -75,6 +92,7 @@ function openCatalog(dir, file, readOnly = false, core) {
 CREATE TABLE IF NOT EXISTS extras (id INTEGER PRIMARY KEY,category TEXT,fen TEXT UNIQUE,answer TEXT,side TEXT,meta TEXT);
 CREATE TABLE IF NOT EXISTS usage (id INTEGER,groupName TEXT,purpose TEXT,used TEXT);
 CREATE INDEX IF NOT EXISTS classes ON usage(groupName,id);
+${readOnly ? "" : "CREATE INDEX IF NOT EXISTS usageDate ON usage(used,id);"}
 CREATE TABLE IF NOT EXISTS flags (id INTEGER PRIMARY KEY,status TEXT);
 CREATE TEMP VIEW catalog AS SELECT id,category,fen,answer,side,meta,NULL body FROM base.puzzles UNION ALL
 SELECT id,category,fen,answer,side,meta,NULL FROM extras UNION ALL
@@ -165,6 +183,7 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           rev: (prev?.rev || 0) + 1,
           updated: new Date().toISOString(),
         };
+        if(prep.status(row,row.fen,row.answer)==="none") delete row.lineAudit;
         db.prepare("INSERT OR REPLACE INTO personal VALUES(?,?,?)").run(
           id,
           row.rev,
@@ -597,6 +616,20 @@ SELECT id,'mine',json_extract(body,'$.fen'),json_extract(body,'$.answer'),json_e
           )
           .flatMap((x) => x.ids);
         add("p.id IN(SELECT value FROM json_each(?))", JSON.stringify(ids));
+      }
+      const advanced = prep.criteria(filter);
+      if (advanced.placements.size) add("board_matches(p.fen,?)",filter.squares);
+      if (filter.explanation || filter.auditState || filter.firstChoices) {
+        const {explanation, auditState, firstChoices} = filter;
+        add("detail_matches(coalesce(p.body,p.meta),p.fen,p.answer,?)",
+          JSON.stringify({explanation, auditState, firstChoices}));
+      }
+      if(filter.usedMode || advanced.start || advanced.end){
+        add("p.id " + (filter.usedMode==="unused" ? "NOT " : "") +
+          "IN (SELECT id FROM usage WHERE id IS NOT NULL" +
+          (advanced.start?" AND used>=?":"") + (advanced.end?" AND used<?":"") + ")");
+        if(advanced.start)args.push(advanced.start);
+        if(advanced.end)args.push(advanced.end);
       }
       if (filter.group || filter.days) {
         const days = Math.max(0, Math.min(36500, Number(filter.days) || 0));

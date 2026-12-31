@@ -96,7 +96,7 @@ export function exchange(format, rows, items, o, en, html) {
       };
     });
     const options = {};
-    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode orientation title dark copies size landscape header footer grids blocks free snap numbering startNo showName showDate showClass signature turnFormat".split(
+    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode preferredLabelMode orientation title dark copies size landscape header footer grids blocks free snap numbering startNo showName showDate showClass signature turnFormat".split(
       " ",
     ))
       if (Object.hasOwn(o, k))

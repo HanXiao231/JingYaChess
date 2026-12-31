@@ -37,7 +37,12 @@ try {
   await p.click("#tacticsTab");
   await p.waitForSelector(".puzzle");
   await p.click('[data-act="sheet"]');
+  await p.uncheck("#showLabels190");
   await p.click('[data-sheet="handout"]');
+  assert.equal(await p.isChecked("#h_showLabels"), false);
+  assert.doesNotMatch(await p.textContent(".jyh"), /一步杀/);
+  await p.check("#h_showLabels");
+  assert.match(await p.textContent(".jyh"), /一步杀/);
   assert.equal(await p.locator(".jyh figure").count(), 2);
   await p.fill("#h_intro", "<script>Handout only</script>");
   await p.fill("#h_lead", "Find mate");

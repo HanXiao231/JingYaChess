@@ -1,3 +1,4 @@
+import prep from "./prep.cjs";
 import { esc, t, button } from "./puzzle-editor.mjs";
 import { toast } from "./ui.mjs";
 import { isEnglish } from "./language.mjs";
@@ -53,6 +54,95 @@ export function tools(ws, query, selected, tab, refresh) {
       )
       .join("") +
     "</select>";
+  function advancedFilters() {
+    const option = (key, zh, en, rows) =>
+      "<label>" +
+      t(zh, en) +
+      select(
+        key,
+        [["", t("不限", "Any")], ...rows.map(([id, z, e]) => [id, t(z, e)])],
+        filter[key],
+      ) +
+      "</label>";
+    return (
+      '<details class="advanced190" ' +
+      (prep.keys.some((k) => filter[k]) ? "open" : "") +
+      "><summary>" +
+      t(
+        "高级筛选 · 棋子位置、解析、引擎、用题日期",
+        "Advanced · pieces, notes, engine and usage",
+      ) +
+      "</summary>" +
+      '<div class="bar081">' +
+      select(
+        "piece190",
+        Array.from("KQRBNPkqrbnp.", (c, i) => [
+          c,
+          i === 12
+            ? t("空格", "Empty")
+            : t(
+                (i < 6 ? "白" : "黑") + "王后车象马兵"[i % 6],
+                (i < 6 ? "White " : "Black ") +
+                  ["king", "queen", "rook", "bishop", "knight", "pawn"][i % 6],
+              ),
+        ]),
+        "K",
+      ) +
+      select(
+        "file190",
+        Array.from("abcdefgh", (k) => [k, k]),
+        "e",
+      ) +
+      select(
+        "rank190",
+        Array.from("12345678", (k) => [k, k]),
+        "1",
+      ) +
+      button("addSquare", t("加入位置", "Add square")) +
+      button("clearSquares", t("清空位置", "Clear squares")) +
+      "</div>" +
+      input(
+        "squares",
+        "棋子位置 · 多格同时满足",
+        "Piece placement · match all",
+        filter.squares,
+      ) +
+      "<small>" +
+      t(
+        "输入 Ke1 ke8 .d4 表示白王 e1、黑王 e8、d4 空格。大写白，小写黑。",
+        "Ke1 ke8 .d4 means white king on e1, black king on e8 and an empty d4. Uppercase is White.",
+      ) +
+      "</small>" +
+      '<div class="pair081">' +
+      option("explanation", "公开解析", "Public explanation", [
+        ["yes", "有解析", "With notes"],
+        ["no", "无解析", "Without notes"],
+      ]) +
+      option("firstChoices", "首问已录正确首着", "Recorded first moves", [
+        ["one", "一种", "One"],
+        ["many", "多种", "Multiple"],
+        ["none", "未录入", "Missing"],
+      ]) +
+      option("auditState", "引擎逐着复核", "Engine line review", [
+        ["pass", "全部符合", "All accepted"],
+        ["differs", "有差异", "Differences"],
+        ["pending", "待判断", "Uncertain"],
+        ["none", "无记录", "No record"],
+      ]) +
+      option("usedMode", "区间内用题", "Usage in range", [
+        ["used", "用过", "Used"],
+        ["unused", "未用过", "Unused"],
+      ]) +
+      input("usedFrom", "起始日期", "From", filter.usedFrom, "date") +
+      input("usedTo", "结束日期", "Through", filter.usedTo, "date") +
+      "</div><small>" +
+      t(
+        "只填日期时查找期间用过的题。首着数仅统计录入的解法，不证明唯一解。",
+        "Dates alone select puzzles used in that period. Recorded moves do not prove uniqueness.",
+      ) +
+      "</small></details>"
+    );
+  }
   const filters = [
     ["pieces", "最多棋子", "Max pieces"],
     ["steps", "最多半步", "Max plies"],
@@ -148,6 +238,7 @@ export function tools(ws, query, selected, tab, refresh) {
           "Any within a group, all across groups. Leave blank for all.",
         ) +
         "</p>" +
+        advancedFilters() +
         groups
           .map(
             (group, i) =>
@@ -449,6 +540,10 @@ export function tools(ws, query, selected, tab, refresh) {
           ])
             if (typeof p.filter[k] === "string")
               f[k] = p.filter[k].slice(0, 40);
+          for (const k of prep.keys)
+            if (typeof p.filter[k] === "string")
+              f[k] = p.filter[k].slice(0, 512);
+          prep.criteria(f);
           for (const k of ["kids", "star"]) f[k] = p.filter[k] === true;
           f.themes = Object.keys(tags).filter(
             (k) =>
@@ -488,17 +583,22 @@ export function tools(ws, query, selected, tab, refresh) {
           if (!target.isConnected) return;
           const label = find("#count091");
           const category = find("#scope091")?.checked ? "all" : query.category;
-          const result = await desk.tactics({
-            category,
-            ids: category === "basket" ? basket(ws).ids : [],
-            side,
-            filter: collect(),
-            banks,
-            countOnly: true,
-          });
-          if (!result.cancelled && id === version && label.isConnected)
-            label.textContent = result.total + t(" 题", " matches");
-        }, 125);
+          try {
+            const result = await desk.tactics({
+              category,
+              ids: category === "basket" ? basket(ws).ids : [],
+              side,
+              filter: collect(),
+              banks,
+              countOnly: true,
+            });
+            if (!result.cancelled && id === version && label.isConnected)
+              label.textContent = result.total + t(" 题", " matches");
+          } catch (e) {
+            if (id === version && label.isConnected)
+              label.textContent = e.message;
+          }
+        }, 180);
       };
       target.oninput();
     }
@@ -545,6 +645,7 @@ export function tools(ws, query, selected, tab, refresh) {
       "days",
       "directory",
       "child",
+      ...prep.keys,
       ...filters.map((v) => v[0]),
     ])
       if (val(k)) f[k] = val(k);
@@ -553,6 +654,7 @@ export function tools(ws, query, selected, tab, refresh) {
       (el) => el.dataset.topic,
     );
     if (themes.length) f.themes = themes;
+    prep.criteria(f);
     return f;
   }
   d.oncancel = (e) => {
@@ -591,15 +693,35 @@ export function tools(ws, query, selected, tab, refresh) {
           }
           tab = k;
           return paint();
+        case "addSquare":
+        case "clearSquares": {
+          const field = find("#squares");
+          if (k === "clearSquares") field.value = "";
+          else {
+            const square = val("file190") + val("rank190");
+            const existing = prep.squares(field.value);
+            existing.set(
+              (8 - Number(square[1])) * 8 + "abcdefgh".indexOf(square[0]),
+              val("piece190"),
+            );
+            field.value = [...existing]
+              .map(([i, c]) => c + "abcdefgh"[i % 8] + (8 - (i >> 3)))
+              .join(" ");
+          }
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          return;
+        }
         case "apply":
-        case "clear":
+        case "clear": {
+          const nextFilter = k === "clear" ? {} : collect();
           if (find("#scope091")?.checked) query.category = "all";
           if (k === "apply") Object.assign(query, { banks, side });
-          query.filter = k === "clear" ? {} : collect();
+          query.filter = nextFilter;
           query.page = 0;
           query.number = "";
           dirty = true;
           return d.close();
+        }
         case "mkdir":
         case "fileCopy":
         case "fileMove":

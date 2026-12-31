@@ -44,7 +44,7 @@ function labels(items, o) {
             ? item.black
               ? "● "
               : "○ "
-            : o.turnFormat === "short"
+            : o.turnFormat === "short" || o.labelMode === "off"
               ? item.black
                 ? t("黑先", "Black")
                 : t("白先", "White")
@@ -163,6 +163,7 @@ export async function openSheet(ids, selected, supplied, saved) {
     coords: true,
     fields: true,
     labelMode: "auto",
+    preferredLabelMode: "auto",
     orientation: "white",
     title: t("国际象棋练习", "Chess practice"),
     dark: "#c8cccd",
@@ -362,6 +363,8 @@ export async function openSheet(ids, selected, supplied, saved) {
       btn("teacher", t("教师答案", "Teacher key")) +
       btn("exit", "×") +
       '</div><div class="columns"><div class="tools">' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="showLabels190" style="width:auto;accent-color:var(--mint)" '+
+      (o.labelMode!=="off"?"checked":"")+'>'+t("显示战术标签","Show tactic labels")+'</label>'+
       t("题序", "Order") +
       " · " +
       rows.length +
@@ -806,7 +809,7 @@ export async function openSheet(ids, selected, supplied, saved) {
       try {
         const result = await recognize(file);
         if (!d.open) return;
-        o = { ...structuredClone(defaults), ...result, teacher: false };
+        o = { ...structuredClone(defaults), ...result, labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: false };
         try {
           layout(rows.length, o);
         } catch {
@@ -826,6 +829,12 @@ export async function openSheet(ids, selected, supplied, saved) {
       el.value = "";
       return;
     }
+    if(el.id==="showLabels190"){
+      checkpoint();
+      if(!el.checked && o.labelMode!=="off")o.preferredLabelMode=o.labelMode;
+      o.labelMode=el.checked?(o.preferredLabelMode==="motif"?"motif":"auto"):"off";
+      return render();
+    }
     if (el.dataset.caption != null) {
       rows[+el.dataset.caption].printLabel = el.value.trim() || null;
       return preview();
@@ -842,7 +851,10 @@ export async function openSheet(ids, selected, supplied, saved) {
         : typeof o[k] === "number"
           ? Number(el.value)
           : el.value;
-    if (k === "labelMode") return render();
+    if (k === "labelMode") {
+      if(o.labelMode!=="off")o.preferredLabelMode=o.labelMode;
+      return render();
+    }
     if (k === "paper") return render();
     preview();
   };
@@ -1107,12 +1119,12 @@ export async function openSheet(ids, selected, supplied, saved) {
         },
       };
       picked.clear();
-      o = { ...structuredClone(defaults), ...formats[a], teacher: o.teacher };
+      o = { ...structuredClone(defaults), ...formats[a], labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: o.teacher };
       index = 0;
       return render();
     }
     if (Object.hasOwn(presets, a)) {
-      o = { ...structuredClone(defaults), ...presets[a], teacher: o.teacher };
+      o = { ...structuredClone(defaults), ...presets[a], labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: o.teacher };
       index = 0;
       if (en && a === "mate2") o.title = "Chess / Mate in two";
     }

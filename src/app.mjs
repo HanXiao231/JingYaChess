@@ -727,7 +727,7 @@ $("settings").onclick = () =>
   });
 $("help").onclick = () =>
   dialog(
-    isEnglish()?"JingYaChess 1.8.0 · Offline teaching":"静雅棋境 · 1.8.0 离线教学版",
+    isEnglish()?"JingYaChess 1.9.0 · Offline teaching":"静雅棋境 · 1.9.0 离线教学版",
     isEnglish()?"<p>Click or drag to move. Step through the main line with the arrow keys. Click a move in the list to explore a variation.</p><p>Ctrl+O opens a game. Ctrl+S saves a PGN or position. Ctrl+Shift+S exports the complete lesson. Use F11 to present.</p><p>In Tactics, click a card to preview and double-click to present. Use the star to save favorites. Escape returns to the library.</p>":
     "<p>战术习题：单击预览，双击讲题，按 Esc 返回。可用星形按钮收藏，右上角调整布局或迁移收藏。</p><p>点击起点和终点，或直接拖动。兵到底线时选择升变棋子。王向车移动两格即可易位。</p><p>← → 或翻页键逐步回看，Home / End 跳到首尾，F 翻转。退回后改走会保留原路线。右键棋步可提升变例或删除。</p><p>摆棋时先选棋子再点格子，右键擦除。缺少王等非标准局面可以保存 FEN。点击返回原谱可结束演示。</p><p>Ctrl+N 新建，Ctrl+O 打开，Ctrl+V 粘贴。Ctrl+S 将棋谱另存为 PGN，摆棋时有标记会保存 .crpos，无标记时保存 FEN。完整教案请点「存入棋谱库」或 Ctrl+Shift+S。Ctrl+左右键切换章节。</p><p>右侧当前局面旁点击「截图识别」，也可直接粘贴或拖入棋盘图片，核对后在新标签打开。</p><p>右键拖动画箭头，单击画圈，Shift 红 / Alt 蓝 / Ctrl 黄。F11 全屏教学，1 / 2 / 3 切换纯棋盘、棋谱、讲义。Esc 退出工具。备课时点击教学菜单设置书签、起点与讲义。窗口白板临时使用，只有棋盘图层写入 PGN。</p>",
     [["知道了", true, "primary"]],
