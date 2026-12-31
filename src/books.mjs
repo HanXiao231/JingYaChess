@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import {tr} from "./language.mjs";
+import { tr, isEnglish } from "./language.mjs";
 import { $, el, btn, toast, dialog, ask } from "./ui.mjs";
 import { Study, fen, readFen, makeFen } from "./game.mjs";
 import {
@@ -135,7 +135,7 @@ export function books(api) {
   function info() {
     const b = current();
     $("chapters").textContent =
-      tr("章节")+" " + (b.index + 1) + " / " + b.chapters.length + " ▾";
+      tr("章节") + " " + (b.index + 1) + " / " + b.chapters.length + " ▾";
     $("chapters").title = chapter().name;
     $("classCh").textContent = b.index + 1 + " / " + b.chapters.length;
     $("classCh").title = chapter().name;
@@ -231,6 +231,7 @@ export function books(api) {
     i = Math.min(tabs.length - 1, i - (n < i ? 1 : 0));
     show();
   }
+  const sources = new WeakMap();
   function add(book) {
     validate(book);
     capture();
@@ -330,28 +331,78 @@ export function books(api) {
             ["添加章节", "add", "primary"],
           ],
       () => {
-        cs.forEach((c, j) => {
-          const row = el(
-            "div",
-            "chapterRow" + (b.index === j ? " chosen" : ""),
-          );
-          const act = (type) => {
-            $("modal").close();
-            queueMicrotask(() => handle(type, j));
-          };
-          const label = btn(j + 1 + "  " + c.name, () => act("go"));
-          label.prepend(thumbnail(c));
-          row.append(label);
-          if (!api.room.teaching)
-            for (const [title, key] of [
-              ["改名", "name"],
-              ["↑", "up"],
-              ["重置", "reset"],
-              ["删除", "del"],
-            ])
-              row.append(btn(title, () => act(key)));
-          $("chapterList").append(row);
-        });
+        // Render only the current page of thumbnails for large PGN collections.
+        const limit = 30,
+          list = $("chapterList");
+        let page = Math.floor(b.index / limit);
+        function draw() {
+          list.replaceChildren();
+          if (cs.length > limit) {
+            const bar = el("div", "row"),
+              input = el("input");
+            input.type = "number";
+            input.min = "1";
+            input.max = String(cs.length);
+            input.value = String(page * limit + 1);
+            input.setAttribute(
+              "aria-label",
+              isEnglish() ? "Game number" : "盘号",
+            );
+            input.id = "chapterNumber";
+            input.style.width = "90px";
+            const prev = btn("‹", () => {
+                page--;
+                draw();
+              }),
+              next = btn("›", () => {
+                page++;
+                draw();
+              });
+            prev.disabled = page === 0;
+            next.disabled = (page + 1) * limit >= cs.length;
+            const jump = btn(isEnglish() ? "Go to game" : "跳转", () => {
+              if (!input.value || !input.checkValidity())
+                return input.reportValidity();
+              $("modal").close();
+              void activate(i, Number(input.value) - 1);
+            });
+            bar.append(
+              prev,
+              document.createTextNode(
+                page + 1 + " / " + Math.ceil(cs.length / limit),
+              ),
+              next,
+              input,
+              jump,
+            );
+            list.append(bar);
+          }
+          $("content").scrollTop = 0;
+          cs.slice(page * limit, page * limit + limit).forEach((c, k) => {
+            const j = page * limit + k;
+            const row = el(
+              "div",
+              "chapterRow" + (b.index === j ? " chosen" : ""),
+            );
+            const act = (type) => {
+              $("modal").close();
+              queueMicrotask(() => handle(type, j));
+            };
+            const label = btn(j + 1 + "  " + c.name, () => act("go"));
+            label.prepend(thumbnail(c));
+            row.append(label);
+            if (!api.room.teaching)
+              for (const [title, key] of [
+                ["改名", "name"],
+                ["↑", "up"],
+                ["重置", "reset"],
+                ["删除", "del"],
+              ])
+                row.append(btn(title, () => act(key)));
+            list.append(row);
+          });
+        }
+        draw();
       },
     );
     if (!action) return;
@@ -535,7 +586,7 @@ export function books(api) {
     flush();
     toast("已应用。请存入棋谱库或导出完整教案");
   };
-  async function boot() {
+  async function boot(openingFile = false) {
     try {
       await lib.init();
       const saved = JSON.parse((await desk.vault("session")) || "null");
@@ -558,7 +609,8 @@ export function books(api) {
       info();
       flush();
       window.addEventListener("blur", () => flush());
-      if (lib.start() === "home" && (!saved || saved.clean)) lib.open();
+      if (!openingFile && lib.start() === "home" && (!saved || saved.clean))
+        lib.open();
       return true;
     } catch (e) {
       toast("恢复失败，已暂停写入。" + e.message);
@@ -567,12 +619,51 @@ export function books(api) {
   }
   window.addEventListener("unload", () => flush(true));
   $("chapters").title = tr("章节目录");
-  window.addEventListener("preferences",()=>{if(ready)info()});
+  window.addEventListener("preferences", () => {
+    if (ready) info();
+  });
   return {
     boot,
+    findSource(key) {
+      return tabs.find((t) => sources.get(t) === key);
+    },
+    async focusSource(book) {
+      if (tabs.includes(book)) await activate(tabs.indexOf(book));
+    },
+    async importBook(book, key, { focus, archive, lesson }) {
+      if (!ready || busy || api.room.teaching)
+        throw Error("请在备课界面导入 / Import in preparation mode");
+      if (lesson) validate(book);
+      else hydrate(book.chapters[book.index]);
+      capture();
+      tabs.push(book);
+      sources.set(book, key);
+      if (focus) {
+        i = tabs.length - 1;
+        show();
+      } else {
+        info();
+        trigger();
+      }
+      if (archive) {
+        try {
+          await lib.archive(book);
+          trigger();
+        } catch (e) {
+          throw Error(
+            (isEnglish()
+              ? "Opened, but library save failed: "
+              : "已打开，自动存入棋谱库失败：") + e.message,
+          );
+        }
+      }
+    },
     link: {
-      current, chapter, capture, read: api.read,
-      select: index => activate(i,index),
+      current,
+      chapter,
+      capture,
+      read: api.read,
+      select: (index) => activate(i, index),
       touch() {
         api.bump();
         current().modified = true;

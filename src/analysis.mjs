@@ -464,6 +464,7 @@ export function analysis(api) {
     if (!api.teaching() && !reviews.active()) options();
   };
   return {
+    start,
     pauseForTactics(){if(running)stop()},
     arrowLayer(toggle = false) {
       if (toggle) {

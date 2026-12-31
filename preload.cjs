@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld("desk", {
   appearance: (mode) => ipcRenderer.invoke("appearance", mode),
   vault: (op, value) => ipcRenderer.invoke("vault", op, value),
   recovery: (text) => ipcRenderer.sendSync("recovery", text),
+  nextPGN:()=>ipcRenderer.invoke("pgn-incoming"),
+  onPGN:fn=>ipcRenderer.on("pgn-ready",()=>fn()),
+  associatePGN:()=>ipcRenderer.invoke("pgn-associate"),
   open: () => ipcRenderer.invoke("open"),
   save: (name, ext, text, copyOnly = false) =>
     ipcRenderer.invoke("save", name, ext, text, copyOnly),

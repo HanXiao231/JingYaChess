@@ -54,6 +54,7 @@ for (const f of [
   "src/scan.css",
   "src/appearance.css",
   "main.cjs",
+  "pgn-ipc.cjs",
   "storage.cjs",
   "print.cjs",
   "tactics.cjs",
@@ -80,6 +81,9 @@ await build({
   platform: "node",
   bundle: true,
   outfile: out + "/puzzle-core.cjs",
+});
+await build({
+  entryPoints: ["src/pgn-worker.mjs"], bundle: true, outfile: out + "/pgn-worker.js",
 });
 await build({
   entryPoints: ["src/app.mjs"],

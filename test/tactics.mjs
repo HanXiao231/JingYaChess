@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 const exe = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-2.0.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-2.0.1/静雅棋境.exe",
 );
 const dir = fs.mkdtempSync(path.resolve(".build/tactics-"));
 async function run(scale, again = false) {

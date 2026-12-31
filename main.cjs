@@ -39,6 +39,8 @@ require("./print.cjs")(ipcMain);
 let english=false;
 ipcMain.on("language",(_,en)=>{english=en===true});
 let win;
+const pgnFiles=require("./pgn-ipc.cjs");
+pgnFiles.register(app,ipcMain,()=>win);
 app.whenReady().then(() => {
   app.setName("静雅棋境");
   Menu.setApplicationMenu(null);
@@ -184,14 +186,9 @@ app.whenReady().then(() => {
     });
     if (r.canceled) return null;
     const file = r.filePaths[0];
-    if (fs.statSync(file).size > 100 * 1024 * 1024)
-      throw Error("请打开 100 MB 以内的单盘棋谱");
-    const bytes = fs.readFileSync(file);
-    let text = bytes.toString("utf8");
-    if (text.includes("\ufffd"))
-      text = new TextDecoder("gb18030").decode(bytes);
-    sourceFile = path.resolve(file).toLowerCase();
-    return { text, ext: path.extname(file).toLowerCase() };
+    const entry=await pgnFiles.read(file);
+    sourceFile=path.resolve(file).toLowerCase();
+    return entry;
   });
   ipcMain.handle("save", async (_, name, ext, text, copyOnly) => {
     if (

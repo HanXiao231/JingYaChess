@@ -20,6 +20,7 @@
 !/bank-ipc.cjs
 !/make-bank.mjs
 !/main.cjs
+!/pgn-ipc.cjs
 !/preload.cjs
 !/print.cjs
 !/storage.cjs

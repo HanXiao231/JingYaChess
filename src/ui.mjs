@@ -160,6 +160,7 @@ export function colors() {
     localStorage.setItem("board", JSON.stringify(prefs));
   } catch {}
 }
+import {fileSettings} from "./file-options.mjs";
 export function settings(redraw) {
   const html = languageOptions()+
     '<label class="row">界面主题<select id="appearance"><option value="dark">经典深色</option><option value="light">浅色</option><option value="navy">深蓝</option><option value="warm">暖色</option><option value="auto">跟随系统</option></select></label>' +
@@ -182,6 +183,7 @@ export function settings(redraw) {
       .join("");
   dialog("棋盘设置", html, [["完成", true, "primary"]], () => {
     setupLanguage(redraw);
+    fileSettings();
     $("appearance").value = prefs.appearance;
     $("appearance").onchange = () => {
       prefs.appearance = $("appearance").value;

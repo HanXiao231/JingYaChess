@@ -5,7 +5,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 const dir = fs.mkdtempSync(path.resolve(".build/preferences-"));
 const executablePath = path.resolve(
-  process.env.CHESS_EXE || "release/静雅棋境-2.0.0/静雅棋境.exe",
+  process.env.CHESS_EXE || "release/静雅棋境-2.0.1/静雅棋境.exe",
 );
 for (const pass of [0, 1]) {
   const app = await electron.launch({

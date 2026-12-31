@@ -655,5 +655,10 @@ export function library(api) {
       chapters: [{ name: title, pgn: s.pgn(), preview: fen(s.mainEnd.pos) }],
     };
   }
-  return { init, store, open, start: () => db.start };
+  async function archive(book) {
+    const item=add(structuredClone(book),book.title);
+    try{await save();book.id=item.id}
+    catch(e){db.items=db.items.filter(x=>x!==item);throw e}
+  }
+  return { init, store, open, archive, start: () => db.start };
 }

@@ -76,6 +76,7 @@ export function scanner(api) {
     if (!e.dataTransfer.files.length) return;
     e.preventDefault();
     const file = e.dataTransfer.files[0];
+    if (/\.jybank$/i.test(file.name)) return;
     if (supported(file)) input(file);
     else toast("请拖入 PNG、JPEG、BMP 或 WebP 图片");
   });
