@@ -14,6 +14,8 @@ function node(n, depth = 0) {
     ...(Number.isInteger(+n.grade) && +n.grade > 0 && +n.grade <= 9
       ? { grade: +n.grade }
       : {}),
+    ...(n.mark?{mark:text(n.mark,4096)}:{}),
+    ...(["start","hint"].includes(n.retry)?{retry:n.retry}:{}),
     hint: text(n.hint),
     note: text(n.note),
     children: n.children.map((c) => node(c, depth + 1)),

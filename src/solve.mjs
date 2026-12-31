@@ -12,7 +12,7 @@ import { destinations } from "./game.mjs";
 import { prefs } from "./ui.mjs";
 import { makeSquare, parseSquare } from "chessops/util";
 import { makeFen } from "chessops/fen";
-import { grade } from "./judging.mjs";
+import { grade, gradingMode, setGrading } from "./judging.mjs";
 const cache = new Map();
 async function analyze(pos, depth) {
   const position = makeFen(pos.toSetup()),
@@ -48,7 +48,7 @@ const menu = (id, items, v) =>
     .join("") +
   "</select>";
 import { boardDrag } from "./gestures.mjs";
-export function solve(row, updated, editAnswer) {
+export function solve(row, updated, editAnswer, basketIds = []) {
   const doc = row.body
     ? JSON.parse(row.body)
     : { fen: row.fen, questions: [question()] };
@@ -92,6 +92,8 @@ export function solve(row, updated, editAnswer) {
     ["teacher", "教师判断"],
     ["show", "自由展示"],
   ];
+  const profileKey = () =>
+    "jyEngine110:" + (q.goal || row.category || "general");
   function start(resetMode = true) {
     clearTimeout(timer);
     q = doc.questions[index];
@@ -102,7 +104,9 @@ export function solve(row, updated, editAnswer) {
     trial = selected = undefined;
     done = wrong = revealed = false;
     feedback = engine = "";
-    if (resetMode) mode = q.mode || "multi";
+    const profile =
+      JSON.parse(localStorage.getItem(profileKey()) || "null") || settings();
+    if (resetMode) mode = gradingMode(row, q);
     d.innerHTML =
       '<div class="bar081 heading"><strong>' +
       t("棋盘答题", "Solve") +
@@ -150,7 +154,7 @@ export function solve(row, updated, editAnswer) {
       '</div><div id="result082" class="notice"></div><div class="bar081" id="ops082"></div><div id="route082"></div><div class="bar081">' +
       button("hint", t("逐级提示", "Hint")) +
       button("reveal", t("答案与解析", "Solution")) +
-      (editAnswer ? button("editAnswer", t("编辑答案","Edit answer")) : "") +
+      (editAnswer ? button("editAnswer", t("编辑答案", "Edit answer")) : "") +
       button("undo", t("退一步", "Undo")) +
       '</div><div id="hints082"></div><details><summary>' +
       t("教师复核 · Stockfish 19", "Teacher review · Stockfish 19") +
@@ -158,16 +162,30 @@ export function solve(row, updated, editAnswer) {
       menu(
         "depth082",
         [8, 12, 16, 20].map((n) => [n, "深度 " + n, "Depth " + n]),
-        settings().depth || 12,
+        profile.depth || 12,
       ) +
       menu(
         "tol082",
-        [...new Set([0, 0.1, 0.3, 0.5, 1, settings().tolerance ?? 0])]
+        [...new Set([0, 0.1, 0.3, 0.5, 1, profile.tolerance ?? 0])]
           .sort((a, b) => a - b)
           .map((n) => [n, "容差 " + n, "Tolerance " + n]),
-        settings().tolerance ?? 0,
+        profile.tolerance ?? 0,
       ) +
+      button("profile", t("记住此类精度", "Remember for type")) +
       button("verify", t("分析", "Analyze")) +
+      button("compare", t("复核试走", "Review attempt")) +
+      '</div><div class="bar081">' +
+      button("typeMode", t("设为此类默认", "Default for type")) +
+      (basketIds.length
+        ? button("basketMode", t("套用题篮", "Apply to basket"))
+        : "") +
+      button("clearMode", t("清除此类与本题设置", "Reset type and puzzle")) +
+      '</div><input id="reason110" maxlength="160" placeholder="' +
+      t("复核理由（仅本机）", "Reason (local only)") +
+      '">' +
+      '<div class="bar081">' +
+      button("history110", t("复核记录", "Review log")) +
+      '<pre id="review110" style="white-space:pre-wrap"></pre>' +
       '</div><div id="engine082"></div><div id="accept082"></div></details></section></div>';
     find("#prompt082").textContent =
       (isEnglish() ? q.en : q.zh) ||
@@ -221,6 +239,15 @@ export function solve(row, updated, editAnswer) {
       const i = +sq.dataset.index;
       sq.classList.add("sq");
       sq.classList.toggle("dark", sq.classList.contains("dk"));
+      if (
+        wrong &&
+        trial?.entry?.mark &&
+        String(trial.entry.mark)
+          .toLowerCase()
+          .split(/[ ,，]+/)
+          .includes(sq.dataset.square)
+      )
+        sq.style.boxShadow = "inset 0 0 0 4px #fa973a";
       if (i === check) sq.classList.add("check");
       if (i === from || i === to) sq.classList.add("last");
       if (!trial && !done && p.board.get(i)?.color === p.turn)
@@ -252,12 +279,19 @@ export function solve(row, updated, editAnswer) {
     if (trial) {
       if (!trial.graded)
         ops.innerHTML = button("submit", t("提交", "Submit"), "primary");
-      else if (trial.ok === null)
+      else if (
+        trial.ok === null ||
+        (trial.ok === false && !trial.entry?.children.length)
+      )
         ops.innerHTML =
           button("yes", t("教师判对", "Accept")) +
           button("no", t("判错", "Reject"));
       else if (trial.entry?.children.length)
         ops.innerHTML = button("refute", t("演示反驳", "Refutation"));
+      if (trial.graded && trial.ok === false && trial.entry?.children.length)
+        ops.innerHTML +=
+          button("yes", t("教师判对", "Accept")) +
+          button("no", t("判错", "Reject"));
       ops.innerHTML += button("retry", t("重试", "Retry"));
     } else if (history.length % 2 && !done && mode !== "show") {
       ops.innerHTML =
@@ -281,7 +315,10 @@ export function solve(row, updated, editAnswer) {
         : "";
     const c = alternates()[0];
     const hints = [
-      node?.hint || q.hint || t("寻找强制着法", "Look for forcing moves"),
+      (wrong && trial?.entry?.hint) ||
+        node?.hint ||
+        q.hint ||
+        t("寻找强制着法", "Look for forcing moves"),
       doc.tags || t("留意对方的防守", "Consider defenses"),
       q.goal || t("比较候选着", "Compare candidates"),
       c?.uci.slice(0, 2),
@@ -410,6 +447,40 @@ export function solve(row, updated, editAnswer) {
     const c = alternates()[n];
     if (c) advance(grade(pos, node, c.uci, { mode: "multi" }), true);
   }
+  function summary(result, tolerance) {
+    return result.depth
+      ? [
+          "Stockfish 19",
+          "d" + result.depth,
+          result.best,
+          result.evidence,
+          "±" + tolerance,
+          result.ok === null ? "?" : result.ok ? "✓" : "✗",
+        ].join(" · ")
+      : t("深度不足，待复核", "Inconclusive");
+  }
+  const logKey = "jyDecisions110";
+  function decisions() {
+    return JSON.parse(localStorage.getItem(logKey) || "[]");
+  }
+  function log(verdict) {
+    const record = {
+      id: row.id,
+      source: row.fen,
+      question: index + 1,
+      fen: makeFen(pos.toSetup()),
+      move: trial.uci,
+      reason: find("#reason110").value.trim(),
+      evidence: trial.evidence || "",
+      verdict,
+      time: new Date().toLocaleString(),
+    };
+    localStorage.setItem(
+      logKey,
+      JSON.stringify([record, ...decisions()].slice(0, 300)),
+    );
+    find("#reason110").value = "";
+  }
   async function submit() {
     const m = trial;
     if (mode === "engine") {
@@ -429,6 +500,8 @@ export function solve(row, updated, editAnswer) {
       );
       if (!d.open || m !== trial) return;
       m.ok = result.ok;
+      m.evidence = summary(result, tolerance);
+      engine = m.evidence;
     }
     m.graded = true;
     if (m.ok === true) return advance(m);
@@ -436,6 +509,7 @@ export function solve(row, updated, editAnswer) {
     feedback = wrong
       ? t("未通过，可重试", "Not accepted. Try again.")
       : t("待教师判断", "Teacher decision required");
+    if (wrong && m.entry?.hint) feedback += " · " + m.entry.hint;
     if (m.entry?.note) feedback += " · " + m.entry.note;
     paint();
   }
@@ -447,7 +521,7 @@ export function solve(row, updated, editAnswer) {
       pos,
       node,
       input,
-      { ...q, mode: defense ? "multi" : mode },
+      { ...q, initial: history[0]?.pos || pos, mode: defense ? "multi" : mode },
       step + 1,
     );
     if (mode === "show") return advance(m, defense);
@@ -456,6 +530,7 @@ export function solve(row, updated, editAnswer) {
         throw Error(t("请选择已录入的防守", "Choose a recorded defense"));
       return advance(m, true);
     }
+    find("#reason110").value = "";
     trial = m;
     if (find("#submit082").value === "try") {
       feedback = t("试走 · 请提交", "Trial · Submit when ready");
@@ -534,9 +609,95 @@ export function solve(row, updated, editAnswer) {
           return reply(+arg);
         case "submit":
           return await submit();
+        case "profile":
+          localStorage.setItem(
+            profileKey(),
+            JSON.stringify({
+              depth: +find("#depth082").value,
+              tolerance: +find("#tol082").value,
+            }),
+          );
+          feedback = t(
+            "已保存此类题的深度和容差",
+            "Depth and tolerance saved for this type",
+          );
+          break;
+        case "history110":
+          find("#review110").textContent =
+            decisions()
+              .filter((x) => x.id === row.id && x.source === row.fen)
+              .map((x) =>
+                [
+                  x.time,
+                  "Q" + x.question,
+                  x.move,
+                  x.verdict,
+                  x.reason,
+                  x.evidence,
+                  x.fen,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              )
+              .join("\n") || "—";
+          return;
+        case "compare": {
+          if (!trial) {
+            feedback = t("请先试走一步", "Try a move first");
+            break;
+          }
+          const m = trial,
+            depth = +find("#depth082").value,
+            tol = +find("#tol082").value;
+          const rows = await analyze(pos, depth);
+          const result = await compare(pos, m.uci, rows, tol, (restrict) =>
+            desk.puzzleAnalysis({
+              position: makeFen(pos.toSetup()),
+              depth,
+              ms: settings().ms,
+              restrict,
+            }),
+          );
+          if (!d.open || trial !== m) return;
+          engine = m.evidence = summary(result, tol);
+          m.graded = true;
+          m.ok = null;
+          feedback = t(
+            "复核完成，请教师裁定",
+            "Review complete. Teacher decision required.",
+          );
+          break;
+        }
+        case "typeMode":
+        case "clearMode":
+        case "basketMode": {
+          const key = "type:" + (q.goal || row.category || "general");
+          if (
+            act === "basketMode" &&
+            !confirm(
+              t(
+                "将当前判题模式应用到题篮全部习题？",
+                "Apply this mode to the entire basket?",
+              ),
+            )
+          )
+            return;
+          setGrading(
+            act === "basketMode"
+              ? basketIds.map((id) => "id:" + id)
+              : act === "clearMode"
+                ? [key, "id:" + row.id]
+                : [key],
+            act === "clearMode" ? null : mode,
+          );
+          feedback = t("已保存，下次打开生效", "Saved for next session");
+          break;
+        }
         case "yes":
+          log("✓");
           return advance(trial);
         case "no":
+          log("✗");
           trial.ok = false;
           trial.graded = true;
           wrong = true;
@@ -552,6 +713,12 @@ export function solve(row, updated, editAnswer) {
         }
         case "undo":
         case "retry": {
+          if (act === "retry" && wrong && trial?.entry?.retry === "start")
+            return start(false);
+          const tip =
+            act === "retry" && wrong && trial?.entry?.retry === "hint"
+              ? trial.entry.hint || q.hint
+              : "";
           clearTimeout(timer);
           if (!trial && history.length) {
             const h = history.pop();
@@ -560,7 +727,8 @@ export function solve(row, updated, editAnswer) {
             step = Math.ceil(history.length / 2);
           }
           trial = selected = undefined;
-          feedback = engine = "";
+          engine = "";
+          feedback = tip || "";
           wrong = done = revealed = false;
           hint = 0;
           break;
@@ -595,6 +763,7 @@ export function solve(row, updated, editAnswer) {
           const target = route.reduce((n, i) => n.children[i], root);
           target.correct = act === "add";
           await desk.tactics({ op: "save", item: copy });
+          log(act === "add" ? "✓ +" : "✗ +");
           updated();
           d.close();
           return;

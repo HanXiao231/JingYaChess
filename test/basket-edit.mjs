@@ -4,7 +4,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 const dir = fs.mkdtempSync(path.resolve(".build/basket171-"));
 const app = await _electron.launch({
-  executablePath: path.resolve("release/静雅棋境-1.9.0/静雅棋境.exe"),
+  executablePath: path.resolve("release/静雅棋境-1.10.0/静雅棋境.exe"),
   env: { ...process.env, JY_TEST_DIR: dir },
 });
 try {

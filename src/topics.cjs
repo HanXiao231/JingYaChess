@@ -37,13 +37,13 @@ const tags = {
   trappedPiece: ["困子", "Trapped piece"],
   zugzwang: ["等着", "Zugzwang"],
   error: ["实战失误", "Game mistake"],
-  escape: ["应将逃离","King escape"],
-  queenEnd: ["后王残局","Queen ending"],
-  rookEnd: ["车王残局","Rook ending"],
-  capture: ["吃子","Capture"],
-  combination: ["组合","Combination"],
-  sacrificeCandidate:["弃子候选","Possible sacrifice"],
-  onlyDefenseCandidate:["唯一防守候选","Possible only defense"],
+  escape: ["应将逃离", "King escape"],
+  queenEnd: ["后王残局", "Queen ending"],
+  rookEnd: ["车王残局", "Rook ending"],
+  capture: ["吃子", "Capture"],
+  combination: ["组合", "Combination"],
+  sacrificeCandidate: ["弃子候选", "Possible sacrifice"],
+  onlyDefenseCandidate: ["唯一防守候选", "Possible only defense"],
   quietMove: ["安静着", "Quiet move"],
 };
 const keys = Object.keys(tags);
@@ -99,6 +99,15 @@ function caption(row, en, mode = "auto") {
     data.tags,
     groups[3].some((k) => raw.has(k)) ? "" : row.answer,
   );
+  if (mode === "combined") {
+    const motif = groups[3].find((k) => raw.has(k));
+    const mate =
+      groups[2].find((k) => raw.has(k)) || (raw.has("mate") ? "mate" : null);
+    return [motif, mate]
+      .filter(Boolean)
+      .map((k) => tags[k][+en])
+      .join(en ? " · " : "·");
+  }
   const which = mode === "motif" ? [3, 2, 0, 1] : [2, 3, 0, 1];
   for (const i of which) {
     const hit = groups[i].find((k) => k !== "tactical" && set.has(k));

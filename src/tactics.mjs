@@ -755,7 +755,7 @@ export function mountTactics(pause, resume, gameFen, linked) {
       b.classList.add("selected");
       drawDetail();
       clearTimeout(clickTimer);
-      const enter = () => solve(current(), () => fetchRows(), editAnswer);
+      const enter = () => solve(current(), () => fetchRows(), editAnswer, basket(ws).ids);
       if(pickMode){
         const check=b.closest(".pickCard").querySelector("[data-pick]");
         if(e.detail===2){

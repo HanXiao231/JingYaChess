@@ -18,7 +18,7 @@ export async function pageImage(page, type) {
   });
   element(svg, "rect", { width: "100%", height: "100%", fill: "white" });
   for (const el of page.querySelectorAll(
-    ".slot>svg,.head>div,.cap,.answer,.line,.cut,:scope>div:not([class])",
+    ":scope>svg,.slot>svg,.head>div,.cap,.answer,.line,.cut,:scope>div:not([class])",
   )) {
     const r = el.getBoundingClientRect(),
       style = getComputedStyle(el);

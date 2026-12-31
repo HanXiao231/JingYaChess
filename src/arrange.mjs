@@ -7,11 +7,21 @@ export function arrange(l, o, labels) {
       for (const [j, c] of copy.cells.entries()) {
         const b = o.blocks?.[c.index] || {},
           label = labels[c.index];
-        const lines = b.lines ?? o.lines;
+        const lines = answerRows(
+          b.response || o.response,
+          b.lines ?? (o.card ? o.cardLines : o.lines) ?? o.lines,
+        ).length;
         const factor = o.free ? (b.scale ?? 80) / 100 : 1;
         const w = c.w * factor,
           h = c.h * factor;
         const extra =
+          Math.max(
+            0,
+            Math.ceil(
+              (label.title?.length || 0) / Math.max(5, Math.floor(w / 3.5)),
+            ) - 1,
+          ) *
+            5.5 +
           (label.prompt
             ? 5 *
               Math.ceil(label.prompt.length / Math.max(5, Math.floor(w / 3.5)))
@@ -24,7 +34,7 @@ export function arrange(l, o, labels) {
           Math.floor(
             Math.min(l.settings[p].size, w / axis, (h - 6 - extra) / axis) * 10,
           ) / 10;
-        if (size < 15)
+        if (o.card ? h < 6 + extra : size < 15)
           throw Error(
             "第 " +
               (c.index + 1) +
@@ -38,7 +48,7 @@ export function arrange(l, o, labels) {
           y,
           w,
           h,
-          size,
+          size: o.card ? 0 : size,
           lines,
           locked: !!b.locked,
           orientation: b.orientation || o.orientation,
@@ -48,15 +58,19 @@ export function arrange(l, o, labels) {
       }
     }
   }
+  l.notes = checkNotes(o.notes);
   l.placements = placements;
   l.size = Math.min(...placements.map((c) => c.size));
-  l.small = l.size < 35;
+  l.small = !o.card && l.size < 35;
   return l;
 }
 export function conflict(l) {
   for (const [page, copies] of l.pages.entries()) {
     const a = copies[0];
-    for (const [i, c] of a.cells.entries()) {
+    const boxes = a.cells.concat(
+      (l.notes || []).filter((n) => n.page === page),
+    );
+    for (const [i, c] of boxes.entries()) {
       if (
         c.x < a.x + l.margin - 0.01 ||
         c.y < a.y + l.margin + l.header - 0.01 ||
@@ -65,7 +79,7 @@ export function conflict(l) {
       )
         return page + 1;
       if (
-        a.cells
+        boxes
           .slice(0, i)
           .some(
             (b) =>
@@ -114,10 +128,63 @@ export function readOverrides(key, value) {
     if (typeof v[textKey] === "string")
       result[textKey] = v[textKey].slice(0, 100);
     if (key === "blocks") {
+      if (["lines", "moves", "choice", "judge", "boxes"].includes(v.response))
+        result.response = v.response;
       if (v.locked === true) result.locked = true;
       if (["white", "black", "solver"].includes(v.orientation))
         result.orientation = v.orientation;
     }
     return result;
+  });
+}
+
+export function distribute(placements, ids, axis) {
+  const dim = axis === "x" ? "w" : "h";
+  const list = ids
+    .map((id) => placements[id])
+    .sort((a, b) => a[axis] - b[axis]);
+  if (list.length < 3 || list.some((c) => c.page !== list[0].page || c.locked))
+    throw Error(
+      "请选择同页至少三个未锁题块 / Select 3+ unlocked blocks on one page",
+    );
+  const span = list.at(-1)[axis] + list.at(-1)[dim] - list[0][axis];
+  const spacing =
+    (span - list.reduce((n, c) => n + c[dim], 0)) / (list.length - 1);
+  if (spacing < -0.01) throw Error("空间不足 / Not enough space");
+  let next = list[0][axis];
+  return list.map((c) => {
+    const delta = next - c[axis];
+    next += c[dim] + spacing;
+    return [c.index, delta];
+  });
+}
+export function answerRows(style, count, black = false) {
+  if (!count) return [];
+  if (style === "choice") return ["○ A     ○ B     ○ C     ○ D"];
+  if (style === "judge") return ["○ ✓          ○ ✗"];
+  return Array.from({ length: count }, (_, i) =>
+    style === "moves"
+      ? i + 1 + (black && i === 0 ? "...   __________" : ".   ______   ______")
+      : style === "boxes"
+        ? "□ □ □ □ □ □ □ □"
+        : "",
+  );
+}
+
+export function checkNotes(notes = []) {
+  if (!Array.isArray(notes) || notes.length > 200) throw Error("Invalid notes");
+  return notes.map(({ page, x, y, w, h, text }) => {
+    if (
+      !Number.isInteger(page) ||
+      page < 0 ||
+      page >= 200 ||
+      ![x, y, w, h].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) ||
+      w < 10 ||
+      h < 5 ||
+      typeof text !== "string" ||
+      text.length > 300
+    )
+      throw Error("Invalid note");
+    return { page, x, y, w, h, text };
   });
 }

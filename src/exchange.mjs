@@ -1,3 +1,4 @@
+import { checkNotes } from "./arrange.mjs";
 import { readOverrides } from "./arrange.mjs";
 import { project } from "./share.cjs";
 import * as puzzleCore from "./puzzle-core.mjs";
@@ -95,8 +96,8 @@ export function exchange(format, rows, items, o, en, html) {
         meta: JSON.stringify(value.questions ? { tags: value.tags } : value),
       };
     });
-    const options = {};
-    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode preferredLabelMode orientation title dark copies size landscape header footer grids blocks free snap numbering startNo showName showDate showClass signature turnFormat".split(
+    const options = o.notes ? { notes: checkNotes(o.notes) } : {};
+    for (const k of "paper cols rows margin gap lines stack prompts width height breaks center light style side coords fields labelMode preferredLabelMode orientation title dark copies size landscape header footer grids blocks free snap numbering startNo showName showDate showClass signature turnFormat response card cardLines wordStyle".split(
       " ",
     ))
       if (Object.hasOwn(o, k))
@@ -205,6 +206,10 @@ export function readSheet(text, defaults) {
     throw Error("Invalid worksheet");
   const o = { ...defaults, teacher: false };
   for (const [key, v] of Object.entries(options)) {
+    if (key === "notes") {
+      o.notes = checkNotes(v);
+      continue;
+    }
     if (key === "grids" || key === "blocks") {
       o[key] = readOverrides(key, v);
       continue;
@@ -259,4 +264,44 @@ export function readSheet(text, defaults) {
       throw Error("Invalid row");
   }
   return { rows, options: o };
+}
+
+export function cleanTemplate(options, defaults) {
+  const out = {};
+  for (const key of [...Object.keys(defaults), "header", "footer"]) {
+    if (
+      [
+        "notes",
+        "teacher",
+        "card",
+        "title",
+        "blocks",
+        "grids",
+        "breaks",
+      ].includes(key) ||
+      !Object.hasOwn(options, key)
+    )
+      continue;
+    const v = options[key];
+    if (
+      typeof v !== typeof (defaults[key] ?? 0) ||
+      typeof v === "object" ||
+      (typeof v === "string" && !/^[#a-zA-Z0-9_.-]{0,40}$/.test(v)) ||
+      (typeof v === "number" && (!Number.isFinite(v) || Math.abs(v) > 2000))
+    )
+      throw Error("Invalid template");
+    out[key] = v;
+  }
+  for (const k of ["blocks", "grids"]) {
+    out[k] = readOverrides(k, options[k] || []).map((b) => {
+      if (!b) return null;
+      const { instruction, heading, ...style } = b;
+      return style;
+    });
+  }
+  out.breaks = (options.breaks || [])
+    .filter((i) => Number.isInteger(i) && i > 0 && i < 200)
+    .slice(0, 200);
+  layout(1, { ...defaults, ...out });
+  return out;
 }

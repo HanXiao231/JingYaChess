@@ -9,6 +9,8 @@ module.exports = (ipc) =>
       if (
         ![
           "pdf",
+          "print",
+          "jytemplate",
           "html",
           "docx",
           "svg",
@@ -26,29 +28,44 @@ module.exports = (ipc) =>
         html.length > 64e6
       )
         throw Error("Invalid document");
-      const { canceled, filePath } = await dialog.showSaveDialog(
-        BrowserWindow.fromWebContents(event.sender),
-        {
-          defaultPath:
-            (teacher && handout
-              ? "Teaching-Handout"
-              : teacher
-                ? "Teacher-Key"
-                : "Student-Worksheet") +
-            "." +
-            format,
-          filters: [{ name: format.toUpperCase(), extensions: [format] }],
-        },
-      );
+      const { canceled, filePath } =
+        format === "print"
+          ? {}
+          : await dialog.showSaveDialog(
+              BrowserWindow.fromWebContents(event.sender),
+              {
+                defaultPath:
+                  (teacher && handout
+                    ? "Teaching-Handout"
+                    : teacher
+                      ? "Teacher-Key"
+                      : "Student-Worksheet") +
+                  "." +
+                  format,
+                filters: [{ name: format.toUpperCase(), extensions: [format] }],
+              },
+            );
       if (canceled || !filePath) return false;
-      if (path.extname(filePath).toLowerCase() !== "." + format)
+      if (
+        format !== "print" &&
+        path.extname(filePath).toLowerCase() !== "." + format
+      )
         throw Error("Invalid file extension");
       const content =
         "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'\">" +
         html;
       let out = content;
       if (
-        ["csv", "xlsx", "txt", "fen", "pgn", "jyws", "zip"].includes(format)
+        [
+          "jytemplate",
+          "csv",
+          "xlsx",
+          "txt",
+          "fen",
+          "pgn",
+          "jyws",
+          "zip",
+        ].includes(format)
       ) {
         if (
           !(bytes instanceof Uint8Array) ||
@@ -73,7 +90,7 @@ module.exports = (ipc) =>
           throw Error("Invalid Word document");
         out = bytes;
       }
-      if (format === "pdf") {
+      if (format === "pdf" || format === "print") {
         const dir = await fs.mkdtemp(
           path.join(app.getPath("temp"), "jy-paper-"),
         );
@@ -93,6 +110,24 @@ module.exports = (ipc) =>
           win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
           win.webContents.on("will-navigate", (e) => e.preventDefault());
           await win.loadFile(file);
+          if (format === "print") {
+            return await new Promise((resolve, reject) =>
+              win.webContents.print(
+                {
+                  silent: false,
+                  printBackground: true,
+                  usePrinterDefaultPageSize: false,
+                  margins: { marginType: "none" },
+                },
+                (ok, message) =>
+                  ok
+                    ? resolve(true)
+                    : /cancel/i.test(message)
+                      ? resolve(false)
+                      : reject(Error(message)),
+              ),
+            );
+          }
           out = await win.webContents.printToPDF({
             printBackground: true,
             preferCSSPageSize: true,

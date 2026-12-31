@@ -1,5 +1,6 @@
 import { decode } from "./puzzle-core.mjs";
-import { makeSquare } from "chessops/util";
+import { attacks } from "chessops/attacks";
+import { makeSquare, parseSquare } from "chessops/util";
 export function* legal(pos) {
   for (const [from, squares] of pos.allDests())
     for (const to of squares) {
@@ -55,6 +56,46 @@ export function grade(pos, parent, input, rule, index = 1) {
       case "reach":
         ok = makeSquare(move.to) === rule.target;
         break;
+      case "attack":
+      case "loose":
+      case "guard": {
+        const square = parseSquare(
+          String(rule.target || "")
+            .trim()
+            .toLowerCase(),
+        );
+        if (square == null) break;
+        const target = next.board.get(square),
+          piece = next.board.get(move.to);
+        if (
+          !target ||
+          !piece ||
+          target.role === "king" ||
+          san.startsWith("O-O")
+        ) {
+          ok = false;
+          break;
+        }
+        const friendly = target.color === pos.turn;
+        const hits = attacks(piece, move.to, next.board.occupied).has(square);
+        ok = hits && (rule.goal === "guard" ? friendly : !friendly);
+        if (ok && rule.goal === "loose")
+          ok = ![...next.board].some(
+            ([from, pc]) =>
+              pc.color === target.color &&
+              attacks(pc, from, next.board.occupied).has(square),
+          );
+        break;
+      }
+      case "net":
+        if (entry?.children.some((child) => child.correct !== false)) {
+          ok = entry.correct !== false;
+          break;
+        }
+        ok =
+          balance(next, pos.turn) - balance(rule.initial || pos, pos.turn) >=
+          (rule.gain || 1);
+        break;
       case "material":
         ok =
           balance(next, pos.turn) - balance(pos, pos.turn) >= (rule.gain || 1);
@@ -81,4 +122,22 @@ export function engineGrade(rows, uci, tolerance) {
   if (!tolerance) return false;
   if (best.kind !== "cp" || candidate.kind !== "cp") return null;
   return best.value - candidate.value <= Math.round(tolerance * 100);
+}
+
+export function gradingMode(row, q, store = globalThis.localStorage) {
+  const fallback = q.mode || "multi";
+  if (!store) return fallback;
+  const cfg = JSON.parse(store.getItem("jyGrading110") || "{}");
+  return (
+    cfg["id:" + row.id] ||
+    cfg["type:" + (q.goal || row.category || "general")] ||
+    fallback
+  );
+}
+export function setGrading(keys, mode, store = globalThis.localStorage) {
+  const cfg = JSON.parse(store.getItem("jyGrading110") || "{}");
+  for (const key of keys)
+    if (mode) cfg[key] = mode;
+    else delete cfg[key];
+  store.setItem("jyGrading110", JSON.stringify(cfg));
 }

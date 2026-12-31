@@ -158,6 +158,7 @@ export async function compare(pos, input, rows, tolerance, request) {
   return {
     ok: engineGrade(pair, uci, tolerance),
     depth: pair[0].depth,
+    evidence:pair.filter(r=>[uci,pair[0].pv[0]].includes(r.pv[0])).map(r=>[r.pv[0],r.kind,r.value].join(" ")).join(" / "),
     best: decode(pos, pair[0].pv[0]).san,
   };
 }

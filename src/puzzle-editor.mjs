@@ -292,6 +292,10 @@ export function openEditor(row, getGame, saved, draftId = "new") {
         "</div>" +
         field("node", "note", t("本步讲解 / 错因", "Move note / error")) +
         field("node", "hint", t("本步提示", "Hint")) +
+        (activeNode.correct===false?
+          field("node","mark",t("错后标记格（如 e4 f5）","Highlight after error (e4 f5)"))+
+          '<label>'+t("重试方式","Retry")+'<select data-target="node" data-key="retry">'+
+          [["here","当前步","This move"],["start","从头开始","Restart"],["hint","带提示重试","Retry with hint"]].map(([v,z,en])=>'<option value="'+v+'" '+(activeNode.retry===v?"selected":"")+'>'+t(z,en)+'</option>').join("")+'</select></label>':"")+
         "<label>" +
         t("教学评价", "Move rating") +
         '<select data-target="node" data-key="grade">' +
@@ -348,7 +352,7 @@ export function openEditor(row, getGame, saved, draftId = "new") {
             '" ' +
             (ask()[k] === v ? "selected" : "") +
             ">" +
-            t(labels[j], v) +
+            t(labels[j], ({attack:"Attack target",loose:"Attack undefended piece",guard:"Protect target",net:"Net material gain"})[v]||v) +
             "</option>",
         )
         .join("") +
@@ -450,8 +454,8 @@ export function openEditor(row, getGame, saved, draftId = "new") {
       ) +
       ruleSelect(
         "goal",
-        ["mate", "check", "capture", "reach", "material", "legal"],
-        ["限步将死", "将军", "吃子", "到达指定格", "本步得到子力", "合法走法"],
+        ["mate", "check", "capture", "reach", "material", "legal", "attack","loose","guard","net"],
+        ["限步将死", "将军", "吃子", "到达指定格", "本步得到子力", "合法走法","走子攻击目标格敌子","走子攻击目标格无根子","走子保护目标格己子","相对起始局面净得子力"],
       ) +
       detail(
         "limit",

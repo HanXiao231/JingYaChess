@@ -2,7 +2,7 @@ import { attacks } from "chessops/attacks";
 import { makeFen } from "chessops/fen";
 import { makeSquare } from "chessops/util";
 import { position, question, insertLine } from "./puzzle-core.mjs";
-import { grade } from "./judging.mjs";
+import { grade, gradingMode } from "./judging.mjs";
 import { destinations } from "./game.mjs";
 
 export function start(row, mode = "quiz", orientation = "white", index = 0) {
@@ -15,6 +15,7 @@ export function start(row, mode = "quiz", orientation = "white", index = 0) {
       q.goal = "mate";
     }
   }
+  q.mode=gradingMode(row,q);
   const pos = position(row.fen);
   return {
     row,
@@ -45,7 +46,7 @@ export function advance(b, input, manual = false) {
     pos,
     node,
     input,
-    autoGrade ? b.q : { mode: "show" },
+    autoGrade ? {...b.q,initial:b.steps[0].pos} : { mode: "show" },
     1 + Math.floor(b.at / 2),
   );
   b.steps.splice(++b.at, Infinity, {

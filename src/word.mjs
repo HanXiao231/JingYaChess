@@ -1,3 +1,4 @@
+import { parseBoardFen } from "chessops/fen";
 // Native Word tables, editable captions and shared high-resolution PNG parts.
 import { zipSync, strToU8 } from "fflate";
 import { diagram } from "./worksheet.mjs";
@@ -46,9 +47,13 @@ function para(text, size = 18, mm = 4.5, bold = false, raw = false) {
     "</w:r></w:p>"
   );
 }
-function picture(id, seq, mm) {
+function picture(id, seq, mm, height = mm) {
   const extent =
-    'cx="' + Math.round(mm * 36000) + '" cy="' + Math.round(mm * 36000) + '"';
+    'cx="' +
+    Math.round(mm * 36000) +
+    '" cy="' +
+    Math.round(height * 36000) +
+    '"';
   return para(
     '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ' +
       extent +
@@ -71,12 +76,78 @@ function picture(id, seq, mm) {
     true,
   );
 }
+export function fixedWord(pages, l) {
+  const files = {},
+    images = [];
+  const scale = Math.min((l.width - 4) / l.width, (l.height - 7) / l.height);
+  const parts = pages.map((data, i) => {
+    files["word/media/" + i + ".png"] = data;
+    images.push(
+      '<Relationship Id="rId' +
+        i +
+        '" Type="' +
+        rel +
+        '/image" Target="media/' +
+        i +
+        '.png"/>',
+    );
+    return picture(i, i + 1, l.width * scale, l.height * scale);
+  });
+  return pack(files, images, parts, l);
+}
+export function editableBoard(item, orientation, mm, opts) {
+  const board = parseBoardFen(item.board).unwrap();
+  const flip =
+    orientation === "black" || (orientation === "solver" && item.black);
+  const roles = ["king", "queen", "rook", "bishop", "knight", "pawn"];
+  const unit = tw(mm / 8);
+  let xml =
+    '<w:tbl><w:tblPr><w:tblW w:w="' +
+    unit * 8 +
+    '" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblCellMar>' +
+    ["top", "bottom", "left", "right"]
+      .map((k) => "<w:" + k + ' w:w="0" w:type="dxa"/>')
+      .join("") +
+    "</w:tblCellMar></w:tblPr><w:tblGrid>" +
+    ('<w:gridCol w:w="' + unit + '"/>').repeat(8) +
+    "</w:tblGrid>";
+  for (let r = 0; r < 8; r++) {
+    xml +=
+      '<w:tr><w:trPr><w:trHeight w:val="' +
+      unit +
+      '" w:hRule="exact"/></w:trPr>';
+    for (let c = 0; c < 8; c++) {
+      const i = 56 - r * 8 + c,
+        pc = board.get(flip ? 63 - i : i),
+        symbol = pc
+          ? String.fromCodePoint(
+              9812 + roles.indexOf(pc.role) + (pc.color === "black" ? 6 : 0),
+            )
+          : " ";
+      const color = (r + c) % 2 ? opts.dark : opts.light;
+      if (!/^#[a-f0-9]{6}$/i.test(color)) throw Error("Invalid square color");
+      xml +=
+        '<w:tc><w:tcPr><w:tcW w:w="' +
+        unit +
+        '" w:type="dxa"/><w:shd w:fill="' +
+        color.slice(1) +
+        '"/><w:vAlign w:val="center"/></w:tcPr>' +
+        para(symbol, Math.floor(unit * 0.074), mm / 8)
+          .replaceAll("Arial", "Segoe UI Symbol")
+          .replaceAll("Microsoft YaHei", "Segoe UI Symbol") +
+        "</w:tc>";
+    }
+    xml += "</w:tr>";
+  }
+  return xml + "</w:tbl>" + para("", 2, 0.4);
+}
 export async function word(items, o, l, labels) {
   const files = {},
     images = [],
     pageParts = [];
   const mm = (i) => l.placements[i].size * (o.coords ? 546 / 512 : 1);
   for (const [i, item] of items.entries()) {
+    if (o.card || ["symbols", "text"].includes(o.wordStyle)) continue;
     files["word/media/" + i + ".png"] = await raster(
       item,
       { ...o, orientation: l.placements[i].orientation },
@@ -136,8 +207,12 @@ export async function word(items, o, l, labels) {
         table += cell(
           x * grid.cols,
           grid.cols,
-          para(o.grids?.[page]?.heading || o.title, 28, 7, true) +
-            para(labels.fields, 18, 5),
+          para(
+            (o.grids?.[page]?.heading || o.title) + (o.card ? o.cardTitle : ""),
+            28,
+            7,
+            true,
+          ) + para(labels.fields, 18, 5),
         );
       table += "</w:tr>";
       const h = (l.height / ny - head - l.footer - 3 / ny) / grid.rows;
@@ -155,12 +230,18 @@ export async function word(items, o, l, labels) {
             content =
               para(label.title, 18, 5, true) +
               (label.prompt ? para(label.prompt, 16, 4) : "") +
-              picture(i, ++seq, mm(i));
+              (o.card || o.wordStyle === "text"
+                ? ""
+                : o.wordStyle === "symbols"
+                  ? editableBoard(items[i], slot.orientation, slot.size, o)
+                  : picture(i, ++seq, mm(i)));
             content += o.teacher
               ? para(label.answer, 16, 4)
-              : para("_".repeat(Math.floor((cw - 10) / 1.8)), 17, 5).repeat(
-                  slot.lines,
-                );
+              : label.blanks
+                  .map((v) =>
+                    para(v || "_".repeat(Math.floor((cw - 10) / 1.8)), 17, 5),
+                  )
+                  .join("");
           }
           table += cell(x, 1, content, r === grid.rows - 1 && !l.footer);
         }

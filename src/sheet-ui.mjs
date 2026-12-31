@@ -1,11 +1,18 @@
+import { zipSync } from "fflate";
 import { openHandout } from "./handout-ui.mjs";
-import { arrange, conflict, numberLabel } from "./arrange.mjs";
-import { exchange, readSheet } from "./exchange.mjs";
+import {
+  distribute,
+  answerRows,
+  arrange,
+  conflict,
+  numberLabel,
+} from "./arrange.mjs";
+import { cleanTemplate, exchange, readSheet } from "./exchange.mjs";
 import { lecture } from "./lecture.mjs";
 import { caption } from "./topics.cjs";
 import { pageImage } from "./page-image.mjs";
 import { recognize } from "./template.mjs";
-import { word } from "./word.mjs";
+import { fixedWord, word } from "./word.mjs";
 import { layout, diagram, printable, presets, papers } from "./worksheet.mjs";
 import { isEnglish } from "./language.mjs";
 import { esc, t } from "./puzzle-editor.mjs";
@@ -17,7 +24,7 @@ const printCss = `
 .jyPaper .slot{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .jyPaper .slot>svg{flex:none;display:block}.jyPaper .head>div{flex:none}
 .jyPaper .line{height:5mm;border-bottom:.2mm solid #777;width:88%;flex:none}
-.jyPaper .cap{font-size:3.4mm;font-weight:600;line-height:5.5mm;white-space:nowrap}
+.jyPaper .cap{font-size:3.4mm;font-weight:600;line-height:5.5mm;max-width:100%;overflow-wrap:anywhere;flex:none}
 .jyPaper .head{position:absolute;display:flex;align-items:center;justify-content:space-between;white-space:nowrap}
 .jyPaper .answer{font:3.3mm/1.3 Arial,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere;width:100%}
 `;
@@ -59,6 +66,11 @@ function labels(items, o) {
       ]
         .filter(Boolean)
         .join(" · "),
+      blanks: answerRows(
+        o.blocks?.[i]?.response || o.response,
+        o.blocks?.[i]?.lines ?? (o.card ? o.cardLines : o.lines),
+        item.black,
+      ),
       answer: o.teacher
         ? item.answers.map((a) => a || t("待补答案", "No solution")).join(" · ")
         : "",
@@ -88,6 +100,7 @@ function pageHtml(items, o, l, i) {
         : "") +
       '"><div style="font-weight:700;font-size:5mm">' +
       esc(o.grids?.[i]?.heading || o.title) +
+      (o.card ? t(" · 答题卡", " · Answer card") : "") +
       "</div><div>" +
       esc(text.fields) +
       "</div></div>";
@@ -107,15 +120,35 @@ function pageHtml(items, o, l, i) {
         (label.prompt
           ? '<div class="answer">' + esc(label.prompt) + "</div>"
           : "") +
-        diagram(item, { ...o, orientation: cell.orientation }).replace(
-          "<svg ",
-          '<svg style="width:' + size + "mm;height:" + size + 'mm" ',
-        ) +
+        (o.card
+          ? ""
+          : diagram(item, { ...o, orientation: cell.orientation }).replace(
+              "<svg ",
+              '<svg style="width:' + size + "mm;height:" + size + 'mm" ',
+            )) +
         (o.teacher
           ? '<div class="answer">' + answer + "</div>"
-          : '<div class="line"></div>'.repeat(cell.lines)) +
+          : label.blanks
+              .map((v) =>
+                v
+                  ? '<div class="answer" style="line-height:5mm">' +
+                    esc(v) +
+                    "</div>"
+                  : '<div class="line"></div>',
+              )
+              .join("")) +
         "</div>";
     }
+    for (const [n, note] of l.notes.entries())
+      if (note.page === i)
+        html +=
+          '<div class="answer note110" data-note="' +
+          n +
+          '" style="position:absolute;white-space:pre-wrap;' +
+          box(copy.x + note.x, copy.y + note.y, note.w, note.h) +
+          '">' +
+          esc(note.text) +
+          "</div>";
     if (l.footer)
       html +=
         '<div style="position:absolute;text-align:center;font-size:2.7mm;' +
@@ -147,6 +180,12 @@ export async function openSheet(ids, selected, supplied, saved) {
     breaks: [],
     grids: [],
     blocks: [],
+    notes: [],
+    response: "lines",
+    rulers: false,
+    card: false,
+    cardLines: 3,
+    wordStyle: "table",
     free: false,
     snap: true,
     showName: true,
@@ -242,6 +281,13 @@ export async function openSheet(ids, selected, supplied, saved) {
   let dragging,
     advanced = false;
   const block = (i) => (o.blocks[i] ??= {});
+  const responses = [
+    ["lines", t("横线", "Lines")],
+    ["moves", t("记谱", "Moves")],
+    ["choice", t("四选一", "Choice")],
+    ["judge", t("判断", "True / false")],
+    ["boxes", t("方格", "Boxes")],
+  ];
   const tools = () =>
     '<details id="compose120" ' +
     (advanced ? "open" : "") +
@@ -257,6 +303,25 @@ export async function openSheet(ids, selected, supplied, saved) {
     btn("pageGrid", t("应用本页", "Apply page")) +
     btn("resetGrid", t("跟随全卷", "Inherit")) +
     field("free", t("自由拖动", "Move freely"), "checkbox") +
+    '<details id="notes110"><summary>' +
+    t("本页文字块", "Text blocks") +
+    '</summary><select class="wide" id="noteList110"></select>' +
+    '<textarea class="wide" id="noteText110" maxlength="300" placeholder="' +
+    t("学生可见，添加后拖动定位", "Visible to students. Drag to move.") +
+    '"></textarea>' +
+    "<label>" +
+    t("宽 mm", "Width mm") +
+    '<input id="noteW110" type="number" value="60"></label><label>' +
+    t("高 mm", "Height mm") +
+    '<input id="noteH110" type="number" value="9"></label>' +
+    btn("saveNote", t("添加或修改", "Save text")) +
+    btn("dropNote", t("删除", "Delete")) +
+    "</details>" +
+    field(
+      "rulers",
+      t("厘米参考网格（不打印）", "1 cm grid (screen only)"),
+      "checkbox",
+    ) +
     field("snap", t("吸附 5 mm", "Snap 5 mm"), "checkbox") +
     "<small>" +
     t(
@@ -284,9 +349,20 @@ export async function openSheet(ids, selected, supplied, saved) {
     '<input class="wide" maxlength="100" id="instruction120" placeholder="' +
     t("学生可见的补充题干", "Visible student instruction") +
     '">' +
+    "<label>" +
+    t("本题答区", "Response") +
+    '<select id="response110"><option value="">' +
+    t("随全卷", "Inherit") +
+    "</option>" +
+    responses
+      .map(([k, v]) => '<option value="' + k + '">' + v + "</option>")
+      .join("") +
+    "</select></label>" +
     btn("editBlock", t("应用选中", "Apply selection")) +
     btn("lockBlock", t("锁定", "Lock")) +
     btn("unlockBlock", t("解锁", "Unlock")) +
+    btn("spaceX", t("水平等距", "Space across")) +
+    btn("spaceY", t("垂直等距", "Space down")) +
     btn("alignX", t("左对齐", "Left")) +
     btn("alignY", t("顶对齐", "Top")) +
     btn("undo120", t("撤销排版", "Undo layout")) +
@@ -329,6 +405,7 @@ export async function openSheet(ids, selected, supplied, saved) {
  #sheet090 .tools input:not([type=checkbox]),#sheet090 .tools select{width:108px;min-width:0}
  #sheet090 .tools button{padding:4px 7px;height:30px}
  #sheet090 .canvas{background:#43494d;overflow:auto;display:grid;place-items:center;min-width:0;padding:10px}
+ #sheet090 .canvas .note110{cursor:move;outline:1px dashed #688;touch-action:none;z-index:3;background:#fffde8}
  #sheet090 .canvas .slot{cursor:pointer;user-select:none}
  #sheet090 .canvas .jyPaper.free120{background-image:linear-gradient(#598c9e25 1px,transparent 1px),linear-gradient(90deg,#598c9e25 1px,transparent 1px);background-size:5mm 5mm}
  #sheet090 .free120 .slot{outline:.35mm dashed #86a7ae;touch-action:none;cursor:move}
@@ -359,12 +436,16 @@ export async function openSheet(ids, selected, supplied, saved) {
         : btn("lecture", t("课堂", "Teach"))) +
       btn("guide", t("向导", "Guide")) +
       btn("simple", simple ? t("专业", "Advanced") : t("简洁", "Simple")) +
+      btn("card", t("答题卡", "Answer card")) +
       btn("student", t("学生卷", "Student")) +
       btn("teacher", t("教师答案", "Teacher key")) +
       btn("exit", "×") +
       '</div><div class="columns"><div class="tools">' +
-      '<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="showLabels190" style="width:auto;accent-color:var(--mint)" '+
-      (o.labelMode!=="off"?"checked":"")+'>'+t("显示战术标签","Show tactic labels")+'</label>'+
+      '<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="showLabels190" style="width:auto;accent-color:var(--mint)" ' +
+      (o.labelMode !== "off" ? "checked" : "") +
+      ">" +
+      t("显示战术标签", "Show tactic labels") +
+      "</label>" +
       t("题序", "Order") +
       " · " +
       rows.length +
@@ -457,6 +538,7 @@ export async function openSheet(ids, selected, supplied, saved) {
             '<option value="' +
             i +
             '">' +
+            (s.star ? "★ " : "") +
             (s.rows ? "🔒 " : "") +
             esc(s.name) +
             "</option>",
@@ -464,6 +546,12 @@ export async function openSheet(ids, selected, supplied, saved) {
         .join("") +
       "</select>" +
       btn("loadLayout", t("套用", "Load")) +
+      btn("rename110", t("改名", "Rename")) +
+      btn("star110", t("收藏 / 取消", "Toggle favorite")) +
+      btn("template110", t("导出当前版式", "Export layout")) +
+      '<label style="display:block">' +
+      t("导入版式（不含题目）", "Import layout only") +
+      '<input class="wide" type="file" id="import110" accept=".jytemplate"></label>' +
       btn("removeLayout", t("删除", "Delete")) +
       '<hr><label style="display:block">' +
       t("识别 Word / PDF 首页面版式", "Read Word / PDF layout") +
@@ -473,6 +561,32 @@ export async function openSheet(ids, selected, supplied, saved) {
         "Check paper, grid, title and size. Frozen copies include keys and stay local.",
       ) +
       "</small></details>" +
+      "<details><summary>" +
+      t("打印、Word 与图片", "Print, Word & images") +
+      "</summary>" +
+      field("wordStyle", t("Word 版式", "Word layout"), [
+        ["table", t("可编辑文字", "Editable text")],
+        ["fixed", t("整页保版", "Page image")],
+        ["symbols", t("可编辑棋子", "Editable pieces")],
+        ["text", t("纯文字", "Text only")],
+      ]) +
+      "<small>" +
+      t(
+        "保版保留文字块和拖动位置。棋子模式使用符号字体，无坐标。",
+        "Page image preserves notes and positions. Editable pieces use symbols without coordinates.",
+      ) +
+      "</small><hr>" +
+      btn("print", t("系统打印", "Print dialog")) +
+      btn("pages110", t("逐页图片 ZIP", "Page images ZIP")) +
+      btn("singles110", t("逐题图片 ZIP", "Puzzle images ZIP")) +
+      "<small>" +
+      t(
+        "使用下方图片格式；单题不含页眉与独立文字块。",
+        "Uses selected image format. Individual images omit page notes and headers.",
+      ) +
+      "</small></details>" +
+      field("response", t("全卷答区", "Answer space"), responses) +
+      field("cardLines", t("答题卡行数", "Card rows"), "number") +
       field("title", t("标题", "Title"), "text") +
       field("paper", t("纸张", "Paper"), [
         ...Object.keys(papers).map((k) => [k, k]),
@@ -515,6 +629,7 @@ export async function openSheet(ids, selected, supplied, saved) {
       field("labelMode", t("题目标签", "Labels"), [
         ["auto", t("杀棋优先", "Mate first")],
         ["motif", t("主题优先", "Motif first")],
+        ["combined", t("主题＋杀棋", "Motif + mate")],
         ["off", t("不显示", "Off")],
       ]) +
       field("prompts", t("题干", "Prompts"), "checkbox") +
@@ -532,8 +647,11 @@ export async function openSheet(ids, selected, supplied, saved) {
       btn("html", "HTML") +
       btn("pdf", t("导出 PDF", "Save PDF")) +
       "</div>";
-    find("[data-sheet=" + (o.teacher ? "teacher" : "student") + "]").className =
-      "active";
+    find(
+      "[data-sheet=" +
+        (o.teacher ? "teacher" : o.card ? "card" : "student") +
+        "]",
+    ).className = "active";
     preview();
   }
   function preview() {
@@ -551,11 +669,30 @@ export async function openSheet(ids, selected, supplied, saved) {
       );
       index = Math.max(0, Math.min(l.pages.length - 1, index));
       canvas.innerHTML = pageHtml(items, o, l, index);
+      if (o.rulers)
+        Object.assign(canvas.firstChild.style, {
+          backgroundImage:
+            "linear-gradient(#509a9740 1px,transparent 1px),linear-gradient(90deg,#509a9740 1px,transparent 1px)",
+          backgroundSize: "10mm 10mm",
+        });
       canvas.firstChild.classList.toggle("free120", o.free);
       for (const i of picked)
         if (l.placements[i]?.page !== index) picked.delete(i);
       if (find("#compose120")) {
         find("#compose120").ontoggle = (e) => (advanced = e.target.open);
+        const list = find("#noteList110");
+        list.replaceChildren(
+          new Option(t("新增文字块", "New text block"), "-1"),
+        );
+        o.notes.forEach((v, n) => {
+          if (v.page === index) list.add(new Option(v.text.slice(0, 24), n));
+        });
+        list.onchange = () => {
+          const note = o.notes[+list.value];
+          find("#noteText110").value = note?.text || "";
+          find("#noteW110").value = note?.w || 60;
+          find("#noteH110").value = note?.h || 9;
+        };
         find("#heading120").value = o.grids[index]?.heading || "";
         find("#pr120").value = l.settings[index].rows;
         find("#pc120").value = l.settings[index].cols;
@@ -581,8 +718,10 @@ export async function openSheet(ids, selected, supplied, saved) {
         " × " +
         l.settings[index].cols +
         " · " +
-        Math.min(...l.pages[index][0].cells.map((c) => c.size)).toFixed(1) +
-        " mm" +
+        (o.card
+          ? t("答题卡", "Answer card")
+          : Math.min(...l.pages[index][0].cells.map((c) => c.size)).toFixed(1) +
+            " mm") +
         (l.small ? t(" · 棋盘偏小", " · Small board") : "");
       try {
         localStorage.setItem(
@@ -600,7 +739,9 @@ export async function openSheet(ids, selected, supplied, saved) {
         JSON.stringify({
           ...o,
           teacher: false,
+          card: false,
           blocks: [],
+          notes: [],
           grids: [],
           breaks: [],
           free: false,
@@ -624,7 +765,8 @@ export async function openSheet(ids, selected, supplied, saved) {
       : t("尚未选中", "No selection");
     find("#instruction120").value = b.instruction || "";
     find("#scale120").value = b.scale ?? 80;
-    find("#lines120").value = b.lines ?? o.lines;
+    find("#lines120").value = b.lines ?? (o.card ? o.cardLines : o.lines);
+    find("#response110").value = b.response || "";
     find("#view120").value = b.orientation || "";
   }
   function handleLayout(a) {
@@ -704,6 +846,7 @@ export async function openSheet(ids, selected, supplied, saved) {
         Object.assign(b, {
           scale,
           lines,
+          response: find("#response110").value,
           instruction: find("#instruction120").value.trim(),
           orientation: find("#view120").value,
         });
@@ -730,6 +873,28 @@ export async function openSheet(ids, selected, supplied, saved) {
       throw Error(t("调整会重叠或超出边界", "Would overlap or exceed bounds"));
   }
   d.addEventListener("pointerdown", (e) => {
+    const note = e.target.closest(".canvas .note110");
+    if (note && l && e.button === 0) {
+      e.preventDefault();
+      const n = +note.dataset.note;
+      if (find("#notes110")) {
+        find("#compose120").open = true;
+        find("#notes110").open = true;
+        find("#noteList110").value = String(n);
+        find("#noteList110").onchange();
+      }
+      dragging = {
+        note: n,
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        dx: 0,
+        dy: 0,
+        ratio: note.parentElement.getBoundingClientRect().width / l.width,
+      };
+      d.setPointerCapture(e.pointerId);
+      return;
+    }
     const el = e.target.closest(".canvas .slot");
     if (!el || e.button !== 0 || !l) return;
     const i = +el.dataset.block;
@@ -763,7 +928,7 @@ export async function openSheet(ids, selected, supplied, saved) {
   d.addEventListener("pointermove", (e) => {
     const g = dragging;
     if (!g || g.id !== e.pointerId) return;
-    const c = l.placements[g.i];
+    const c = g.note != null ? o.notes[g.note] : l.placements[g.i];
     for (const k of ["x", "y"]) {
       const delta = ((k === "x" ? e.clientX : e.clientY) - g[k]) / g.ratio;
       g["d" + k] =
@@ -771,14 +936,29 @@ export async function openSheet(ids, selected, supplied, saved) {
           ? Math.round((c[k] + delta) / 5) * 5 - c[k]
           : delta;
     }
-    for (const el of d.querySelectorAll(".canvas .slot"))
-      if (g.ids.includes(+el.dataset.block))
+    for (const el of d.querySelectorAll(".canvas .slot,.canvas .note110"))
+      if (
+        g.note != null
+          ? +el.dataset.note === g.note
+          : g.ids.includes(+el.dataset.block)
+      )
         el.style.transform = "translate(" + g.dx + "mm," + g.dy + "mm)";
   });
   function finish(e) {
     const g = dragging;
     if (!g || g.id !== e.pointerId) return;
     dragging = null;
+    if (g.note != null) {
+      if (e.type === "pointerup" && Math.hypot(g.dx, g.dy) >= 0.6) {
+        checkpoint();
+        const n = o.notes[g.note],
+          copy = l.pages[index][0];
+        n.x = Math.max(0, Math.min(copy.w - n.w, n.x + g.dx));
+        n.y = Math.max(0, Math.min(copy.h - n.h, n.y + g.dy));
+        preview();
+      }
+      return;
+    }
     if (e.type !== "pointerup" || Math.hypot(g.dx, g.dy) < 0.6)
       return preview();
     checkpoint();
@@ -803,13 +983,46 @@ export async function openSheet(ids, selected, supplied, saved) {
   d.onchange = async (e) => {
     const el = e.target,
       k = el.dataset.key;
+    if (el.id === "import110" && el.files[0]) {
+      try {
+        const f = el.files[0];
+        if (f.size > 200000) throw Error("File too large");
+        const data = JSON.parse(await f.text());
+        if (data.type !== "JingYaLayout1") throw Error("Invalid layout");
+        const next = {
+          ...structuredClone(defaults),
+          ...cleanTemplate(data.options, defaults),
+          title: o.title,
+          teacher: false,
+        };
+        layout(rows.length, next);
+        checkpoint();
+        o = next;
+        index = 0;
+        picked.clear();
+        render();
+        find(".note").textContent = t(
+          "已套用，可另存模板",
+          "Applied. Save to keep this template.",
+        );
+      } catch (err) {
+        find(".note").textContent = err.message;
+      }
+      return;
+    }
     if (el.id === "detect090" && el.files[0]) {
       const file = el.files[0];
       find(".note").textContent = t("正在识别…", "Reading…");
       try {
         const result = await recognize(file);
         if (!d.open) return;
-        o = { ...structuredClone(defaults), ...result, labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: false };
+        o = {
+          ...structuredClone(defaults),
+          ...result,
+          labelMode: o.labelMode,
+          preferredLabelMode: o.preferredLabelMode,
+          teacher: false,
+        };
         try {
           layout(rows.length, o);
         } catch {
@@ -829,10 +1042,15 @@ export async function openSheet(ids, selected, supplied, saved) {
       el.value = "";
       return;
     }
-    if(el.id==="showLabels190"){
+    if (el.id === "showLabels190") {
       checkpoint();
-      if(!el.checked && o.labelMode!=="off")o.preferredLabelMode=o.labelMode;
-      o.labelMode=el.checked?(o.preferredLabelMode==="motif"?"motif":"auto"):"off";
+      if (!el.checked && o.labelMode !== "off")
+        o.preferredLabelMode = o.labelMode;
+      o.labelMode = el.checked
+        ? ["combined", "motif"].includes(o.preferredLabelMode)
+          ? o.preferredLabelMode
+          : "auto"
+        : "off";
       return render();
     }
     if (el.dataset.caption != null) {
@@ -841,6 +1059,8 @@ export async function openSheet(ids, selected, supplied, saved) {
     }
     if (!k) return;
     checkpoint();
+    if (k === "cardLines")
+      el.value = String(Math.max(1, Math.min(12, Math.round(+el.value) || 1)));
     if (k === "startNo")
       el.value = String(
         Math.max(1, Math.min(2000, Math.round(+el.value) || 1)),
@@ -852,7 +1072,7 @@ export async function openSheet(ids, selected, supplied, saved) {
           ? Number(el.value)
           : el.value;
     if (k === "labelMode") {
-      if(o.labelMode!=="off")o.preferredLabelMode=o.labelMode;
+      if (o.labelMode !== "off") o.preferredLabelMode = o.labelMode;
       return render();
     }
     if (k === "paper") return render();
@@ -870,7 +1090,7 @@ export async function openSheet(ids, selected, supplied, saved) {
           "没有可撤销的排版",
           "No layout changes",
         ));
-      o = { ...last.o, teacher: o.teacher };
+      o = { ...last.o, teacher: o.teacher, card: o.card };
       rows = last.rows;
       index = last.index;
       picked.clear();
@@ -899,6 +1119,64 @@ export async function openSheet(ids, selected, supplied, saved) {
       Object.hasOwn(presets, a)
     )
       checkpoint();
+    if (a === "saveNote" || a === "dropNote") {
+      const n = +find("#noteList110").value,
+        old = o.notes[n],
+        text = find("#noteText110").value.trim(),
+        w = +find("#noteW110").value,
+        h = +find("#noteH110").value;
+      if (!l) return;
+      if (
+        a === "saveNote" &&
+        (!text ||
+          w < 10 ||
+          h < 5 ||
+          w > l.pages[index][0].w ||
+          h > l.pages[index][0].h ||
+          (!old && o.notes.length >= 200))
+      ) {
+        find(".note").textContent = t(
+          "检查文字与尺寸",
+          "Check text and dimensions",
+        );
+        return;
+      }
+      checkpoint();
+      if (a === "dropNote") {
+        if (old) o.notes.splice(n, 1);
+      } else
+        o.notes[old ? n : o.notes.length] = {
+          text,
+          w,
+          h,
+          page: index,
+          x: old?.x ?? l.margin,
+          y: old?.y ?? l.margin + l.header,
+        };
+      find("#noteText110").value = "";
+      preview();
+      return;
+    }
+    if (a === "spaceX" || a === "spaceY") {
+      const old = structuredClone(o.blocks);
+      try {
+        if (!o.free || !l)
+          throw Error(t("请先启用自由拖动", "Enable free mode"));
+        const k = a === "spaceX" ? "x" : "y";
+        const changes = distribute(l.placements, [...picked], k);
+        checkpoint();
+        for (const [id, delta] of changes) {
+          const b = block(id);
+          b["d" + k] = (b["d" + k] || 0) + delta;
+        }
+        layoutCheck();
+        preview();
+      } catch (err) {
+        o.blocks = old;
+        find(".note").textContent = err.message;
+      }
+      return;
+    }
     if (handleLayout(a)) return;
     if (a === "handout") return openHandout(rows, o, items);
     if (a === "lecture") return lecture(rows, rows[0]?.id);
@@ -925,11 +1203,69 @@ export async function openSheet(ids, selected, supplied, saved) {
       find(".note").textContent = tips[step++ % tips.length];
       return;
     }
+    if (a === "break" && o.blocks.slice(j).some((b) => b?.locked)) {
+      find(".note").textContent = t(
+        "请先解锁受影响的题块",
+        "Unlock affected blocks first",
+      );
+      return;
+    }
     if (a === "break") {
       o.breaks = o.breaks.includes(j)
         ? o.breaks.filter((i) => i !== j)
         : [...o.breaks, j];
       return render();
+    }
+    if (a === "template110") {
+      try {
+        const bytes = new TextEncoder().encode(
+          JSON.stringify({
+            type: "JingYaLayout1",
+            options: cleanTemplate(o, defaults),
+          }),
+        );
+        if (
+          await desk.saveSheet({
+            format: "jytemplate",
+            html: "",
+            teacher: false,
+            bytes,
+          })
+        )
+          find(".note").textContent = t(
+            "版式已导出，不含题目或文字",
+            "Layout saved without puzzles or text",
+          );
+      } catch (err) {
+        find(".note").textContent = err.message;
+      }
+      return;
+    }
+    if (a === "star110" || a === "rename110") {
+      const i = +find("#list090").value,
+        entry = shelf[i];
+      if (!entry) return;
+      const next = structuredClone(shelf);
+      if (a === "star110") next[i].star = !entry.star;
+      else {
+        const name = find("#name090").value.trim();
+        if (!name || shelf.some((s) => s.name === name))
+          return (find(".note").textContent = t(
+            "请填写未使用的名称",
+            "Enter an unused name",
+          ));
+        next[i].name = name;
+      }
+      try {
+        localStorage.setItem("jyShelf090", JSON.stringify(next));
+        shelf.splice(0, shelf.length, ...next);
+        render();
+        find("#library090").open = true;
+        find("#list090").value = String(i);
+      } catch (err) {
+        find(".note").textContent = err.message;
+      }
+      return;
     }
     if (["saveLayout", "snapshot", "loadLayout", "removeLayout"].includes(a)) {
       const id = +find("#list090").value,
@@ -969,6 +1305,12 @@ export async function openSheet(ids, selected, supplied, saved) {
           name,
           options: structuredClone({ ...o, teacher: false }),
         };
+        if (a === "saveLayout") {
+          entry.options.notes = [];
+          entry.options.grids = entry.options.grids.map((g) =>
+            g ? { rows: g.rows, cols: g.cols } : null,
+          );
+        }
         if (a === "saveLayout")
           entry.options.blocks = entry.options.blocks.map((b) => {
             if (!b) return null;
@@ -1010,8 +1352,24 @@ export async function openSheet(ids, selected, supplied, saved) {
       find(".note").textContent = t("已保存更改", "Changes saved");
       return;
     }
-    if (["docx", "pdf", "html", "image", "exchange"].includes(a)) {
+    if (
+      [
+        "docx",
+        "pdf",
+        "html",
+        "image",
+        "exchange",
+        "print",
+        "pages110",
+        "singles110",
+      ].includes(a)
+    ) {
       if (!l) return;
+      if (l.notes.some((n) => n.page >= l.pages.length))
+        return (find(".note").textContent = t(
+          "有文字块超出页数，请撤销调整",
+          "Text block on missing page. Undo the change.",
+        ));
       if (conflict(l))
         return (find(".note").textContent =
           t("请处理重叠或越界 · 第 ", "Fix overlap or bounds · page ") +
@@ -1020,8 +1378,22 @@ export async function openSheet(ids, selected, supplied, saved) {
       exportBtn.disabled = true;
       try {
         const test = document.createElement("div");
-        const format =
-          a === "exchange"
+        const batch = ["pages110", "singles110"].includes(a);
+        const fixed = a === "docx" && o.wordStyle === "fixed";
+        if (a === "docx" && !fixed && l.notes.length)
+          throw Error(
+            t(
+              "包含自由文字块，请将 Word 版式选为整页保版",
+              "Select Page image to keep text blocks",
+            ),
+          );
+        const pictures = {},
+          pages = [],
+          imageType = find("#image090").value.toLowerCase();
+        let total = 0;
+        const format = batch
+          ? "zip"
+          : a === "exchange"
             ? find("#exchange10").value
             : a === "image"
               ? find("#image090").value.toLowerCase()
@@ -1061,6 +1433,36 @@ export async function openSheet(ids, selected, supplied, saved) {
                   (p + 1) +
                   t(" 页，请减小棋盘或调整排版", "; reduce the board size"),
               );
+            if (fixed || batch) {
+              if (fixed) {
+                const data = await pageImage(test.firstChild, "png");
+                pages.push(data);
+                total += data.length;
+              } else {
+                const parts =
+                  a === "pages110"
+                    ? [test.firstChild]
+                    : [...test.querySelectorAll(".slot")].slice(
+                        0,
+                        l.pages[p][0].cells.length,
+                      );
+                for (const part of parts) {
+                  const i = a === "pages110" ? p : +part.dataset.block;
+                  const data = await pageImage(part, imageType);
+                  pictures[String(i + 1).padStart(3, "0") + "." + imageType] =
+                    data;
+                  total += data.length;
+                }
+              }
+              if (total > (batch ? 62e6 : 150e6))
+                throw Error(
+                  t(
+                    "内容过大，请分批导出",
+                    "File too large. Export in batches.",
+                  ),
+                );
+              continue;
+            }
             if (a === "image") {
               bytes = await pageImage(test.firstChild, format);
               break;
@@ -1072,8 +1474,17 @@ export async function openSheet(ids, selected, supplied, saved) {
         }
         if (a === "exchange")
           bytes = exchange(format, rows, items, o, en, html);
+        if (batch)
+          bytes = zipSync(pictures, { level: imageType === "svg" ? 6 : 0 });
         if (a === "docx")
-          bytes = await word(items, { ...o }, l, labels(items, o));
+          bytes = fixed
+            ? fixedWord(pages, l)
+            : await word(
+                items,
+                { ...o, cardTitle: t(" · 答题卡", " · Answer card") },
+                l,
+                labels(items, o),
+              );
         if (
           await desk.saveSheet({
             html: bytes ? "" : html,
@@ -1082,7 +1493,10 @@ export async function openSheet(ids, selected, supplied, saved) {
             bytes,
           })
         )
-          find(".note").textContent = t("已导出", "Saved");
+          find(".note").textContent =
+            a === "print"
+              ? t("已发送打印", "Sent to printer")
+              : t("已导出", "Saved");
       } catch (err) {
         find(".note").textContent = err.message;
       } finally {
@@ -1119,16 +1533,31 @@ export async function openSheet(ids, selected, supplied, saved) {
         },
       };
       picked.clear();
-      o = { ...structuredClone(defaults), ...formats[a], labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: o.teacher };
+      o = {
+        ...structuredClone(defaults),
+        ...formats[a],
+        labelMode: o.labelMode,
+        preferredLabelMode: o.preferredLabelMode,
+        teacher: o.teacher,
+      };
       index = 0;
       return render();
     }
     if (Object.hasOwn(presets, a)) {
-      o = { ...structuredClone(defaults), ...presets[a], labelMode:o.labelMode, preferredLabelMode:o.preferredLabelMode, teacher: o.teacher };
+      o = {
+        ...structuredClone(defaults),
+        ...presets[a],
+        labelMode: o.labelMode,
+        preferredLabelMode: o.preferredLabelMode,
+        teacher: o.teacher,
+      };
       index = 0;
       if (en && a === "mate2") o.title = "Chess / Mate in two";
     }
-    if (a === "student" || a === "teacher") o.teacher = a === "teacher";
+    if (["student", "teacher", "card"].includes(a)) {
+      o.teacher = a === "teacher";
+      o.card = a === "card";
+    }
     if (a === "prev") index--;
     if (a === "next") index++;
     if (
@@ -1136,6 +1565,20 @@ export async function openSheet(ids, selected, supplied, saved) {
       Object.hasOwn(presets, a)
     )
       picked.clear();
+    if (["del", "up", "down"].includes(a)) {
+      const end = a === "del" ? rows.length : j + (a === "up" ? -1 : 1);
+      if (
+        o.blocks
+          .slice(Math.max(0, Math.min(j, end)), Math.max(j, end) + 1)
+          .some((b) => b?.locked)
+      ) {
+        find(".note").textContent = t(
+          "请先解锁受影响的题块",
+          "Unlock affected blocks first",
+        );
+        return;
+      }
+    }
     if (a === "del" && rows.length > 1) {
       rows.splice(j, 1);
       o.blocks.splice(j, 1);

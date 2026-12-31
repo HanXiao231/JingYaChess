@@ -208,7 +208,7 @@ export function openHandout(rows, o, items) {
       summary: get("summary").value,
       english: en,
       showLabels:get("showLabels").checked,
-      labelMode:o.labelMode==="motif"||o.labelMode==="off"&&o.preferredLabelMode==="motif"?"motif":"auto",
+      labelMode:o.labelMode==="off"?o.preferredLabelMode:o.labelMode,
       style: o.style,
       light: o.light,
       dark: o.dark,
